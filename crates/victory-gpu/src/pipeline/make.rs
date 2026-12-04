@@ -1220,7 +1220,7 @@ fn reap() {
 /// reserved only, its pages committed as they are used. vkd3d-proton converts DXIL
 /// recursively over its control flow, and one compute program used all 256 MiB of
 /// a worker's ([`victory_shader::emit::PIPELINE_STACK`]).
-const RESCUE_STACK: usize = 4 << 30;
+const RESCUE_STACK: usize = 8 << 30;
 
 /// Pipelines being made again on a thread of their own ([`rescue`]), for [`reap`].
 static RESCUING: Mutex<Vec<Making>> = Mutex::new(Vec::new());

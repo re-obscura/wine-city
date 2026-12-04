@@ -5155,6 +5155,7 @@ mod place;
 pub(crate) mod rec;
 mod send;
 mod sendstamps;
+pub(crate) mod send_thread;
 pub(crate) use send::{goes_as_words, words_under};
 #[cfg(feature = "diagnostics")]
 pub(crate) mod spans;
@@ -6041,6 +6042,9 @@ impl Host {
                         }
                     }
                     list.Close()?;
+                    // (`VICTORY_SEND_THREAD`) After every submission handed
+                    // over so far, as this list went inline before them.
+                    send_thread::wait_idle();
                     self.queue.ExecuteCommandLists(&[Some(list.cast()?)]);
                     Ok(())
                 })()
@@ -6549,6 +6553,10 @@ impl Host {
                 // In the order of the queue: the sends of title bytes so
                 // far are ahead of this fetch, every later one behind it.
                 let order = QUEUE_ORDER.lock().unwrap_or_else(|e| e.into_inner());
+                // (`VICTORY_SEND_THREAD`) Sends handed to the thread that
+                // sends are counted in `order`: they are on the queue before
+                // this fetch runs.
+                send_thread::wait_idle();
                 self.queue.ExecuteCommandLists(&lists);
                 let after = *order;
                 drop(order);
@@ -6871,6 +6879,9 @@ impl Host {
                         list.CopyBufferRegion(fetched, at, &plan.ranges[i].shadow.buffer, lo as u64, (hi - lo) as u64);
                     }
                     list.Close()?;
+                    // (`VICTORY_SEND_THREAD`) Behind every submission handed
+                    // over so far.
+                    send_thread::wait_idle();
                     self.queue.ExecuteCommandLists(&[Some(list.cast()?)]);
                     self.card_sent();
                     *submitted += 1;
@@ -7686,22 +7697,34 @@ impl Host {
                 firsts.iter_mut().for_each(|first| *first += 1);
             }
             let cuts: Vec<usize> = parts.iter().filter_map(|&n| firsts.get(n).copied()).collect();
-            // SAFETY: closed lists; the fence is ours.
-            let signalled = unsafe {
-                let mut from = 0;
-                for to in cuts.into_iter().chain([lists.len()]) {
-                    self.queue.ExecuteCommandLists(&lists[from..to]);
-                    from = to;
-                }
-                self.queue.Signal(&self.fence, *submitted)
-            };
-            awake::sent(&self.device);
+            // (`VICTORY_SEND_THREAD`) The tail (lists, signal, the card's
+            // clock) goes to the thread that sends; the fence value was
+            // reserved above, under the submission lock. Everything else of
+            // the submission that comes back stays on this thread.
             #[cfg(feature = "diagnostics")]
-            crate::timeline::sent(sending, *submitted, stamp);
-            self.card_sent();
-            stage.next("submit: noting what is in the air");
-            if let Err(e) = signalled {
-                fail(format_args!("a submission sent ahead could not be followed by a signal ({e})"));
+            let handed = send_thread::send_ahead(self, &mut lists, &cuts, *submitted, sending, stamp);
+            #[cfg(not(feature = "diagnostics"))]
+            let handed = send_thread::send_ahead(self, &mut lists, &cuts, *submitted);
+            if handed {
+                stage.next("submit: noting what is in the air");
+            } else {
+                // SAFETY: closed lists; the fence is ours.
+                let signalled = unsafe {
+                    let mut from = 0;
+                    for to in cuts.into_iter().chain([lists.len()]) {
+                        self.queue.ExecuteCommandLists(&lists[from..to]);
+                        from = to;
+                    }
+                    self.queue.Signal(&self.fence, *submitted)
+                };
+                awake::sent(&self.device);
+                #[cfg(feature = "diagnostics")]
+                crate::timeline::sent(sending, *submitted, stamp);
+                self.card_sent();
+                stage.next("submit: noting what is in the air");
+                if let Err(e) = signalled {
+                    fail(format_args!("a submission sent ahead could not be followed by a signal ({e})"));
+                }
             }
             #[cfg(feature = "diagnostics")]
             split.part(5);
@@ -7745,6 +7768,9 @@ impl Host {
             let started = std::time::Instant::now();
             // SAFETY: closed lists; the fence and event are ours.
             unsafe {
+                // (`VICTORY_SEND_THREAD`) A submission not sent ahead goes
+                // after every one handed over so far.
+                send_thread::wait_idle();
                 self.queue.ExecuteCommandLists(group);
                 self.card_sent();
                 let waited = self
@@ -11576,6 +11602,7 @@ impl Meter {
         crate::shadow::exact_line(frames);
         crate::descriptor::sync_line(frames);
         late_line(frames);
+        send_thread::line(frames);
         crate::draw::constants_line(frames);
         crate::queue::behind_line(frames);
         crate::watch::skip_line(frames);
@@ -11936,6 +11963,7 @@ impl Host {
         if (p.width, p.height, p.format) != (width, height, format) {
             // Presents sent ahead hold back buffers until they have run.
             settle_now(WHY_SYNC);
+            send_thread::wait_idle();
             // SAFETY: no back buffer is held; every submission was waited for.
             let resized = unsafe {
                 p.swap_chain
@@ -12155,6 +12183,10 @@ impl Host {
             #[cfg(feature = "diagnostics")]
             crate::replay::record::present(texture, state);
             let mut showing = crate::timeline::span("the host's Present");
+            // (`VICTORY_SEND_THREAD`) The back buffer shows what the
+            // submissions before this present wrote: they are on the host
+            // queue before the chain is asked to show it.
+            send_thread::wait_idle();
             let _ = p.swap_chain.Present(0, DXGI_PRESENT(0));
             showing.next("the frame meter");
             #[cfg(feature = "diagnostics")]
@@ -12800,6 +12832,8 @@ impl Host {
                 .map_err(|e| e.to_string())?;
             record(&list);
             list.Close().map_err(|e| e.to_string())?;
+            // (`VICTORY_SEND_THREAD`) Behind every submission handed over so far.
+            send_thread::wait_idle();
             self.queue.ExecuteCommandLists(&[Some(list.cast().map_err(|e| e.to_string())?)]);
         }
         Ok(())
@@ -12847,6 +12881,9 @@ impl Host {
                 )]);
             }
             list.Close().map_err(|e| e.to_string())?;
+            // (`VICTORY_SEND_THREAD`) Behind every submission handed over so
+            // far: the counters are read with what the flights wrote.
+            send_thread::wait_idle();
             self.queue.ExecuteCommandLists(&[Some(list.cast().map_err(|e| e.to_string())?)]);
             let fence: ID3D12Fence = self
                 .device

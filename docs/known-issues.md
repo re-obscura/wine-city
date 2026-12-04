@@ -26,9 +26,15 @@ seen on the screen first and confirmed in the log or the code afterwards.
 
 ## ▍ Speed
 
-- **7.3–10.7 fps in heavy scenes on the RTX 2060.** The 24 fps target is not reached. The frame is
-  fixed 44–50 ms plus 19–24 µs a draw; at 3 000 draws the GPU alone takes about 22 µs a draw. Upstream
-  reports about 20 fps for the same reference scene on a 7900 XTX, so the gap to a fast card is real.
+- **10.8 fps / 92.4 ms in the reference scene on the RTX 2060** (wave 445, 3,367 draws; heavy
+  10.3 / 97 at 3,458). The 24 fps target is a plan, not a measured result: 24 fps is 41.6 ms, and
+  even preparation at zero leaves GPU 13.9 + back 12.5 + rest 18.3 = 44.7 ms. The lever is the
+  **flat tax** (`ask_once`, copies, textures, heap sync, landing, record) plus the GPU loop
+  marker, not another descriptor-table flag. Upstream reports about 20 fps for the same reference
+  scene on a 7900 XTX, so the gap to a fast card is real.
+- **A cold start is not a measurement.** 472c held 480 s without a hang, but its 8.95 / 112 are
+  invalid (`making 232`); 473/473b were cold (2,626 translations, `making 458`) and stopped at
+  263 s at 10 W. Read the last-five-minute line only after `making` is zero.
 - **The GPU is "busy" while doing little.** 999 ms of every second, at `utilization.gpu` 97 %,
   `utilization.memory` 6 % and 47 W of 160. The time is latency inside passes, not throughput. Where
   it goes is in [performance.md](performance.md).

@@ -56,6 +56,11 @@ while N is prepared. The wall at 3,000 draws is ~22 µs/draw of GPU time
 | unoverlapped GPU | 0–80 ms (~22 µs/draw = 66 ms in GPU-bound frames) | 8–10 µs/draw = 24–30 ms | **30–40 ms** | 1,166 barrier calls, 3.4 draws per PSO run, 205 compare/hash passes |
 | **frame** | **102–107 ms** | **~25 ms** | **77–82 ms** | |
 
+> [!NOTE]
+> This 3,000-draw table was taken **before `TABLE_SAME`**. With `TABLE_SAME` a frame makes 246 fresh
+> tables ≈ 824 slots (~1–2 ms, 0.5 µs/draw): the pointer model is already 95 % in the tree and the
+> descriptor tables are no longer the main loss.
+
 Landmarks for "ideal": a bare `vkCmdDraw` on this machine is 10 ns (5,000
 trivial draws = 0.05 ms, bare-Vulkan bench); a normally written D3D12 layer
 costs 1–3 µs per draw with state changes; our `record` (the call itself) is
@@ -164,9 +169,15 @@ optimized.
 | 5,400 | ≤ 4 ms | does not converge without dropping the draw count |
 
 > [!WARNING]
-> Today's best with an intact picture: 16.5 / 9.7 / 8.1 fps over the 1–2k /
-> 2–3k / 4–6k draw ranges. 24 fps is not reached; the remaining arithmetic needs
-> the ABI step, residency, and less GPU-side work together.
+> Best honest run at 4 Dec: 445 — 10.8 / 92.4 ms (prep 47.7 + GPU 13.9 + back
+> 12.5 + rest 18.3) at 3,367 draws; heavy 10.3 / 97 ms at 3,458. Even prep → 0
+> leaves GPU + back + rest = 44.7 ms, over the 41.6 ms budget. The remaining gap
+> is the **flat tax**, not tables: `ask_once` 12.3 → 2–3, copies 8–13 → 3,
+> textures 5–7 → 3, heap sync 3–7 → 1 (prep 47.7 → ~12); lazy landing (back
+> 12.5 → 5–7); record batching (rest 18.3 → 5–7); a loop marker for GPU 13.9
+> (45–70 in heavy scenes). Together ~38 ms ≈ 26 fps — **a plan, not a
+> measurement**. The pointer model is 95 % done; the catalogue beyond the mirror
+> is cap/residency and is deferred.
 
 ---
 

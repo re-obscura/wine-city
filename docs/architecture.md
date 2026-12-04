@@ -113,6 +113,14 @@ index in one pass. `victory translate`
 runs every shader it finds (containers, SGD5 files) through these and
 lists what they cannot handle yet.
 
+## The current hot path (4 December)
+
+The frame is dominated by the **flat tax** of emulation, not the descriptor tables: 445 is
+92.4 ms = prep 47.7 + GPU 13.9 + back 12.5 + rest 18.3 at 3,367 draws. The pointer model is already
+~95 % in the tree (the shader computes its slot and reads `heap[base + reg]`; the base is user data);
+the missing catalogue is cap/residency, not fps. The next cuts are the write-watch journal (one
+asking per submission), lazy landing, batched record and the GPU loop marker. The 24 fps arithmetic
+and its prices are in [lab/frame-budget.md](lab/frame-budget.md).
 
 ---
 

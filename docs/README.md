@@ -20,7 +20,12 @@
 <br>
 
 Everything in this tree is either a measurement, a tool that produces one, or a note that explains
-one. Start with the top-level [README](../README.md), then pick a track.
+one. Start with the top-level [README](../README.md), then pick a track. The notebook is current
+through **4 December 2026**; runs are filed by date.
+
+> [!NOTE]
+> Commit hashes in the lab notes name the development tree. The public repository is a single
+> squashed commit, so those hashes do not resolve here; the measurements and files are the record.
 
 ---
 
@@ -52,7 +57,8 @@ one. Start with the top-level [README](../README.md), then pick a track.
 |:--|:--|
 | [lab/README.md](lab/README.md) | How the notebook is organised and how to read a number |
 | [lab/levers.md](lab/levers.md) | **Read before proposing a lever:** tried, rejected, partial, open |
-| [lab/runs-2026-12-03.md](lab/runs-2026-12-03.md) | The latest runs: prep threads, mesh, iGPU FG, upstream |
+| [lab/runs-2026-12-04.md](lab/runs-2026-12-04.md) | The latest runs: constant promotion, deferred FG, descriptor and promotion paths |
+| [lab/runs-2026-12-03.md](lab/runs-2026-12-03.md) | Earlier runs: prep threads, mesh, iGPU FG, upstream |
 | [lab/wave-table.csv](lab/wave-table.csv) | Every wave's fps, frame split, draws, VRAM, power, crash/Xid |
 | [lab/measurements.md](lab/measurements.md) | The measurement protocol and the table of earlier runs |
 | [lab/journal.md](lab/journal.md) | The chronology: what was measured, seen and decided |

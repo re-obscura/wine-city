@@ -81,6 +81,9 @@ Other environment: `WINE_CITY_GAME_DIR`, `WINE_CITY_PREFIX`, `WINE_CITY_PROTON`,
 `WINE_CITY_HOME`, `WINE_CITY_CACHE_DIR`, `WINE_CITY_DATA_DIR`, `WINE_CITY_VKD3D_CACHE` — see the header
 of `scripts/wine-city-proton.sh`.
 
+`VICTORY_GAME_EXE` (launchers only) names the executable inside the dump; the default is
+`title.exe`. It is not read by the layer itself.
+
 ---
 
 ## ▍ Open A/B

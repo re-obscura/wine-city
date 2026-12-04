@@ -188,6 +188,17 @@ and on NVIDIA the host heap is capped at `PORTABLE_VIEWS = 1,000,000`
 
 ---
 
+## ▍ 4 December: the pointer model is already in the tree
+
+The shader already computes the game slot and reads `heap[base + reg]` through
+`createHandleFromHeap` (`lower.rs`, `shader.rs`), with the base in user data. What the tree lacks is
+the **catalogue** for slots beyond the mirror: a u32 "game slot → host heap slot" map in a VRAM
+buffer, read as a root SRV. That is a **cap/residency** mechanism, not an fps lever — with
+`TABLE_SAME` a frame makes 246 fresh tables / 824 slots ≈ 1–2 ms, and the old
+11.2 + 12.9 µs/draw figures predate `TABLE_SAME`. The catalogue is deferred; the next ABI step is
+promotion with the 4 KiB constant tail (473 was a cold start, not a verdict). Root constants remain
+impossible (the submit-byte contract).
+
 ## ▍ The order
 
 1. `PORT_CBV=1` — measured, rejected (2,184 constants not 16-byte aligned).

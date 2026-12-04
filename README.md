@@ -45,27 +45,26 @@ Everything in this README was measured on **one machine**:
 
 | Area | State |
 |:--|:--|
-| **Honest render** | **10.2 fps / 98.2 ms** (wave 421, 3,667 draws) · 9.8 fps / 102.4 ms (wave 430) |
-| **Heavy scenes** | 7.4 – 9.5 fps |
+| **Honest render** | **10.8 fps / 92.4 ms** (wave 445, 3,367 draws) |
+| **Heavy scenes** | 10.3 fps / 97 ms at 3,458 draws (445 heavy) |
 | **Light scenes** | up to **~22 fps peak** — 21.7 at 1,426 draws (wave 423), 20.9 at 1,443 (wave 432); a peak, not a 480-s median |
-| **Frame split** | prep **43.9** ms + GPU **14.4** ms + copy-back **17.1** ms (wave 421) |
-| **Target** | **24 fps honest** (41.7 ms) — next gates **12**, then **15** |
-| **Frame generation** | *experimental* — FSR 3.1.6 on the Vega 8 iGPU; x2 / depth / UI in place, blend / inputs open — **not usable yet** |
+| **Frame split** | prep **47.7** ms + GPU **13.9** ms + copy-back **12.5** ms (wave 445) |
+| **Target** | **24 fps honest** (41.7 ms) — a plan, not a measured result; gated on the GPU-hang root cause and a cheaper descriptor/constant ABI ([roadmap](docs/roadmap.md)) |
+| **Frame generation** | *experimental bonus* — FSR 3.1.6, x2 with `FG_DEFER`: wave 471 reads 10.3 / 96.8 honest and presents **12.8–14.0/s (×1.6–1.7)**; a bonus on top of honest work, not a replacement |
 | **Platform** | Linux/Proton measured; the Windows path is inherited and not measured here |
 | **Release** | none yet — build from source |
 
-### Road to 24 fps
+### Road to 24 fps (plan, not a measurement)
 
 ```text
-now     10.2 fps  ██████████--------------
-gate 1  12   fps  ████████████------------
-gate 2  15   fps  ███████████████---------
+now     10.8 fps  ██████████--------------
 target  24   fps  ████████████████████████
 ```
 
 > [!NOTE]
 > **How to read the numbers.** Every number is a **480-second run on the same save**, read from the layer's own frame line. Raw results: [docs/lab/wave-table.csv](docs/lab/wave-table.csv) · method: [docs/lab/measurements.md](docs/lab/measurements.md).
 > A change below **~5 %** of the frame is *not* a result: the scene drifts **±10–15 %** between runs. The components are medians of their own and need not add up to the frame.
+> A finished 480-second wave is not automatically a valid number: 472c ended without a hang, but its figures were invalid because the route was still warming; the cold 473/473b runs are not a verdict either.
 
 ---
 
@@ -84,12 +83,12 @@ The card is planned at **55 %** (3,379 MB), textures at **2,400 MB**. Refusals g
 Every lever has a number, a source and a status:
 
 - [levers.md](docs/lab/levers.md) — closes what was already tried
-- [runs-2026-12-03.md](docs/lab/runs-2026-12-03.md) — the latest runs
+- [runs-2026-12-04.md](docs/lab/runs-2026-12-04.md) — the latest runs
 - [wave-table.csv](docs/lab/wave-table.csv) — every wave
 
 ### ◆ An iGPU frame-generation experiment
 
-The **2060 renders**, the **Vega 8 generates and presents**. The x2 queue, scene-depth selection by motion and HUD-less composition exist; the CPU blend and the missing motion pairs still keep it out of normal play. Status and logs: [docs/lab/runs-2026-12-03.md](docs/lab/runs-2026-12-03.md).
+The **2060 renders**, the **Vega 8 generates and presents**. The x2 queue, scene-depth selection by motion and HUD-less composition exist; the CPU blend and the missing motion pairs still keep it out of normal play. Status and logs: [docs/lab/runs-2026-12-04.md](docs/lab/runs-2026-12-04.md).
 
 <br>
 
@@ -175,7 +174,7 @@ Start with [**docs/README.md**](docs/README.md) — the map of everything. The s
 | [docs/performance.md](docs/performance.md) | where a frame goes and what each part costs |
 | [docs/roadmap.md](docs/roadmap.md) | the ordered plan to 24 honest fps |
 | [docs/lab/levers.md](docs/lab/levers.md) | what was tried, rejected, or is still open — **read before proposing a lever** |
-| [docs/lab/runs-2026-12-03.md](docs/lab/runs-2026-12-03.md) | the latest runs, including the iGPU FG work |
+| [docs/lab/runs-2026-12-04.md](docs/lab/runs-2026-12-04.md) | the latest runs, including the iGPU FG work |
 | [docs/known-issues.md](docs/known-issues.md) | the defects that remain |
 | [docs/flags.md](docs/flags.md) | every profile switch and its default |
 
@@ -189,7 +188,7 @@ Start with [**docs/README.md**](docs/README.md) — the map of everything. The s
 |:--|:--|
 | **Linux testers** | Run other NVIDIA cards (6–12 GB) and distributions. A run is one wave; the log is enough to compare. |
 | **Ports & measurements** | Open items live in [docs/roadmap.md](docs/roadmap.md) and [docs/lab/levers.md](docs/lab/levers.md). Do not re-propose a `rejected` lever without new evidence. |
-| **iGPU frame generation** | The remaining walls are the CPU blend and the missing motion pairs. Code: `ffx-framegen` · state: [docs/lab/runs-2026-12-03.md](docs/lab/runs-2026-12-03.md). |
+| **iGPU frame generation** | Works as a bonus: wave 471 presents **12.8–14.0/s** at 10.3 honest (`FG_DEFER`); the pacer and the picture are still being tuned. Code: `ffx-framegen` · state: [docs/lab/runs-2026-12-04.md](docs/lab/runs-2026-12-04.md). |
 
 Before a pull request, read [CONTRIBUTING.md](CONTRIBUTING.md).
 

@@ -507,6 +507,28 @@
 - Data: waves 461–465 and the FG gate are in `runs-2026-12-04.md`; ports in
   `ports.md`.
 
+### ◆ 4 December, late: the pointer model is nearly in, the tax is flat
+
+- Seen: the pointer model is ~95 % in the tree — the shader computes its own slot
+  and reads `heap[base + reg]`, with `createHandleFromHeap` and the base in user
+  data. What is missing is catalog/residency, not fps: 246 fresh tables / 824
+  slots a frame ≈ 1–2 ms. The older 24 µs/draw figure predates `TABLE_SAME` and
+  is stale.
+- Seen: 472c (warm) ran the full 480 s without a hang and left descriptor #163
+  stable; its 8.95 / 112 are invalid (`making 232` — translations still in the
+  window). 473/473b were cold: 2,626 translations, `making 458`, 4.45 / 225,
+  stop at 263 s at 10 W. Neither is a verdict on promotion — a cold start lies.
+- Seen: the frame's cost is a flat tax, not the per-draw table. 445 is 92.4 ms =
+  prep 47.7 + GPU 13.9 + back 12.5 + rest 18.3 at 3,367 draws; promotion cost
+  prep 77.5 at half the draws and ended in Xid 109.
+- Decided: 24 is a plan with prices per line — prep 47.7 → ~12 (`ask_once` 12.3 →
+  2–3, copies 8–13 → 3, textures 5–7 → 3, heap sync 3–7 → 1), back 12.5 → 5–7
+  (lazy landing), rest 18.3 → 5–7 (batched record), GPU 13.9 (45–70 heavy) → a
+  loop-exit marker; ~38 ms ≈ 26 fps, not proven. The hang class (441/442) is one
+  bug with four triggers — 100 % GPU, 0 % memory, 34.1–34.6 W, Xid 109 after
+  30 s — with `INDIRECT_WINDOW=0` as the discriminator.
+- Data: 472c/473 and the flat-tax arithmetic are in `runs-2026-12-04.md`.
+
 ---
 
 <div align="center">

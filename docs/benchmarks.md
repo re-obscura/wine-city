@@ -15,7 +15,8 @@
 [**Upstream**](#-against-the-upstream-release-in-one-scene) &ensp;·&ensp;
 [**Other forks**](#-what-other-forks-report-and-why-the-numbers-are-not-comparable) &ensp;·&ensp;
 [**Caveats**](#-caveats-in-one-place) &ensp;·&ensp;
-[**Today**](#-3-december-this-tree-today)
+[**3 December**](#-3-december-this-tree) &ensp;·&ensp;
+[**4 December**](#-4-december-this-tree-today)
 
 </div>
 
@@ -199,7 +200,7 @@ different tree, a different profile and a different day.
 
 ---
 
-## ▍ 3 December: this tree, today
+## ▍ 3 December: this tree
 
 The same machine, save and profile as above. Each row is one 480-second wave;
 the warm-up and the first two minutes of the world are not in the median.
@@ -217,6 +218,34 @@ without it. Under FSR frame generation the presented rate was 22–24/s from
 27–29 rendered/s in the menu, and 24 slots a second from about ten rendered
 frames in the world; the generated interface and the smoothness are still open.
 Raw results for all waves are in `lab/wave-results-2026-11-30_2026-12-03.txt`.
+
+---
+
+## ▍ 4 December: this tree, today
+
+The same machine and profile. Each row is one 480-second wave; the warm-up and the first two minutes
+of the world are not in the median. This is a different set of builds from 3 December, so the two
+tables are kept separate.
+
+| build / flags | fps | frame | prep | GPU | back | draws |
+|---|---:|---:|---:|---:|---:|---:|
+| control (445) | 10.80 | 92.4 | 47.7 | 13.9 | 12.5 | 3 367 |
+| 445, heavy part | 10.30 | 97 | — | — | — | 3 458 |
+| FG, `FG_DEFER=1`, 720p (471) | 10.30 | 96.8 | — | — | — | — |
+| descriptor fix, `TIMEUP`, 480 s (472c) | 8.95* | 112* | — | — | — | — |
+| cold promotion run (473) | 4.45* | 225* | — | — | — | — |
+
+`*` Invalid. 472c held 480 s without a hang, but `making 232` means the route was still warming, so
+8.95 / 112 is not a verdict on the descriptor fix. 473 and 473b are cold too (2 626 translations,
+`making 458`), with stop at 263; they are not a verdict on promotion. A clean repeat is still owed.
+
+The frame at 445 is 47.7 + 13.9 + 12.5 = 74.1 ms; the other 18.3 ms is the rest of the frame. Heavy
+frames read 10.3 / 97 ms at 3 458 draws. With FG at 720p (471) the honest rate is 10.3 / 96.8 ms and
+**12.8–14.0 presented frames a second**; at 1080p (470) the presented rate is 12.4–13.0/s. FG is a
+bonus on top of honest work, not a replacement for it.
+
+The hang class (441/442) is one bug with four triggers: 100 % GPU, 0 % memory, 34.1–34.6 W; Xid 109
+arrives 30 s after the last frame. `VICTORY_INDIRECT_WINDOW=0` is the discriminator.
 
 <br>
 

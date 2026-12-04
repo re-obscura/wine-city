@@ -116,6 +116,11 @@ order; we do not reorder.
 | `states`, `heaps`, `rootsig`, `pso`, `extents`, `lookup`, `drew` | ~1.2 | ~1.2 | 0.5 | 1.5 ms |
 | **total** | **28–40** | **~17** | **2.5** | **~45 ms** |
 
+> [!NOTE]
+> The `slotcopy` 11.2 and `slotread` 12.9 µs are **from before `TABLE_SAME`**. With `TABLE_SAME`
+> a frame makes 246 fresh tables ≈ 824 slots, about 1–2 ms (0.5 µs/draw) — noise next to the flat
+> tax below. The two figures are kept here for the record, not as today's cost.
+
 The main conclusion: 8.7 of the 15 µs of loss is creating a descriptor table that should not exist.
 The constants belong in root constants, not in a table that is copied per draw. This is not slow code;
 it is the wrong place for the data.
@@ -231,7 +236,21 @@ Candidates, all measurable without code: `VICTORY_FETCH_BATCH_MS` (2 → 10), `V
 ## ▍ What is next, in arithmetic
 
 The 24 fps target is 41.7 ms. At 3 000 draws the GPU alone takes about 22 µs a draw = 66 ms, so CPU
-work alone cannot get there: both the per-draw price and the GPU cost per draw have to fall.
+work alone cannot get there: both the per-draw price and the GPU cost per draw have to fall. The lever
+is the **flat tax, not descriptor tables**. The pointer model is already 95 % in the tree: the shader
+computes the slot itself and takes the descriptor through `createHandleFromHeap`, with the base in
+user-data. With `TABLE_SAME` a frame makes 246 fresh tables ≈ 824 slots (~1–2 ms); what is missing is
+the catalogue for slots beyond the mirror — cap/residency, not fps. That catalogue is deferred;
+promotion is the next ABI step.
+
+From the best honest run, 445 at 10.8 / 92.4 ms (prep 47.7 + GPU 13.9 + back 12.5 + rest 18.3):
+
+- `ask_once` 12.3 → 2–3, copies 8–13 → 3, textures 5–7 → 3, heap sync 3–7 → 1: prep 47.7 → ~12 ms.
+- Lazy landing: back 12.5 → 5–7 ms; record batching: rest 18.3 → 5–7 ms.
+- GPU 13.9 ms (45–70 in heavy scenes) needs the loop marker, not a change of resolution.
+- Together ~38 ms → ~26 fps. **A plan, not a measurement.**
+
+Earlier arithmetic (before `TABLE_SAME`), kept for the record:
 
 - Moving the constants out of the per-draw table (ABI) is about −10 µs a draw = −30 ms: 103 → ~73 ms,
   13.7 fps.

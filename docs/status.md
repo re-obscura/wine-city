@@ -17,8 +17,14 @@
 
 <br>
 
-Updated 4 December 2026. One machine: Ryzen 7 5700G, RTX 2060 6 GB, 30 GB RAM, Fedora, GE-Proton
+Updated 4 December 2026, late. One machine: Ryzen 7 5700G, RTX 2060 6 GB, 30 GB RAM, Fedora, GE-Proton
 11-14, output 1280×720 at render scale 0.75 (960×540 internal), Series S. Every run is 480 seconds.
+
+Late 4 December: 445 stays the honest reference — **10.80 / 92.4 ms at 3,367 draws**
+(prep 47.7, GPU 13.9, back 12.5). FG on the 445 profile (471) reads 10.30 / 96.8
+honest with 12.8–14.0/s presented. The descriptor shakedown is not a verdict yet:
+472c (warm) ran 480 s without a hang but its 8.95 / 112 are invalid (`making 232`);
+473b is a cold start (2,626 translations, `making 458`) that stopped at 263 s at 10 W.
 
 ---
 
@@ -35,30 +41,40 @@ Updated 4 December 2026. One machine: Ryzen 7 5700G, RTX 2060 6 GB, 30 GB RAM, F
 | 431 | `+GUARD_LATER=1 PORT_GUARD=1` | 10.90* | 91.4* | 49.6 | 2.7 | 15.9 | 2798 |
 | 445 | `ORDER=0`, `PREP_THREADS=4` | **10.80** | **92.4** | 47.7 | 13.9 | 12.5 | 3367 |
 | 471 | 445 + FG `FG_DEFER=1` | 10.30 | 96.8 | 54.6 | 5.0 | 13.3 | 3369 |
+| 472c | descriptor shakedown, warm (`making 232`) | 8.95* | 112* | — | — | — | — |
+| 473b | descriptor shakedown, cold (`making 458`) | 4.45 | 225 | — | — | — | — |
 
 > [!WARNING]
 > \*431's end line reads 10.90 / 91.4, but the eight-minute summary is 9.9 / 100 and the run stopped
 > producing frames at 304 s. The scene was 274 draws lighter and the GPU 2.7 ms: **not a clean win**.
 > The guard mechanism itself works — 2.2 ms waiting for the shared lock, 200.6 blocks made read-only by
 > the side thread — but the total prep did not fall.
+> \*472c's 8.95 / 112 are invalid: translations were still in the window (`making 232`). 473b is a cold
+> start (2,626 translations, `making 458`, stop at 263 s) — neither measures promotion.
 
 **Light scenes:** the frame line peaks at **21–22 fps around 1,400 draws** — 21.7 at 1,426
 (wave 423), 20.9 at 1,443 (wave 432). This is a peak, not a 480-second median: the medians of the
 same runs are 9.8–10.9 fps at 3,000+ draws. The peak is useful for the shape of the frame, not as a
 sustained claim.
 
-**The 24 arithmetic, as of 4 December.** 24 fps is 41.6 ms. 445 is 92.4 =
-prep 47.7 + GPU 13.9 + back 12.5 + rest 18.3. With preparation at **zero**,
-GPU + back + rest is already **44.7 ms** — 22.4 fps, and that is the ceiling
-before a single draw is prepared. The structural promotion that was meant to
-remove ~10 µs of the 24 µs slotcopy+slotread per draw priced at prep 77.5 and
-half the draws, then ended in Xid 109; every concurrency lever tried (mesh
-batch, folded joins, port #6) ended in the same GPU spin (100 % GPU, 0 %
-memory, ~34 W, 1650 MHz). The title's low preset measured −10 ms on a 2060 and
-resolution is not the wall. **The honest ceiling of this emulator on this
-machine is ~11 fps (15 in the lightest scenes) until the GPU-hang root cause is
-fixed and the descriptor/constant ABI is made cheaper by design.** Wave 471's
-10.30 is the honest render with FG on; FG presented 12.8–14.0/s on top.
+**24, as of late 4 December: a plan, not a fact.** 24 fps is 41.6 ms. 445 is
+92.4 = prep 47.7 + GPU 13.9 + back 12.5 + rest 18.3 at 3,367 draws. With
+preparation at **zero**, GPU + back + rest is already **44.7 ms** — 22.4 fps,
+and that is the ceiling before a single draw is prepared. The wall is the flat
+tax of emulation, not the per-draw table: promotion priced at prep 77.5 at half
+the draws and ended in Xid 109; every concurrency lever tried (mesh batch,
+folded joins, port #6) ended in the same GPU spin (100 % GPU, 0 % memory,
+~34 W, 1650 MHz). The pointer model is already ~95 % in the tree — the shader
+computes its own slot via `createHandleFromHeap`, base in user data — so what is
+missing is catalog/residency, not fps: 246 fresh tables / 824 slots a frame ≈
+1–2 ms. The old 24 µs/draw figure predates `TABLE_SAME` and is stale. The plan:
+prep 47.7 → ~12 (`ask_once` 12.3 → 2–3, copies 8–13 → 3, textures 5–7 → 3, heap
+sync 3–7 → 1), back 12.5 → 5–7 (lazy landing), rest 18.3 → 5–7 (batched record),
+GPU 13.9 (45–70 heavy) → a loop-exit marker; ~38 ms ≈ 26 fps, **unproven**. The
+title's low preset measured −10 ms on a 2060 and resolution is not the wall.
+**The honest ceiling stays ~11 fps (15 in the lightest scenes) until the
+GPU-hang root cause is fixed and the marker is measured.** Wave 471's 10.30 is
+the honest render with FG on; FG presented 12.8–14.0/s on top.
 
 **What is measured and kept:** the 6 GB card budget (55 %, 3,379 MB) removes refusals and gives +27 %
 over the 83 % budget in the frozen scene (waves 70/71); the paired wave64 form; `MESH_LAUNCH`
@@ -109,8 +125,11 @@ Details: [lab/runs-2026-12-04.md](lab/runs-2026-12-04.md).
    0/2048); `CARD_BUFFERS_MB=1400` + queue/resident flags from Turing; `LAND_THREADS=3`.
 2. **15 honest** — the same, plus the title settings (LOD 0.5, smallCull 2, ssro 1, water SSR off)
    only with the picture checked and the user's consent; a separate copy queue for the FG readback.
-3. **24 honest** — requires the GPU work to fall by roughly a third; without that, heavy scenes stay
-   at 13–18. Do not promise 24 before the GPU cut is measured.
+3. **24 honest** — a plan, not a fact: cut the flat tax (prep 47.7 → ~12, back 12.5 → 5–7,
+   rest 18.3 → 5–7) and attack GPU 13.9 (45–70 heavy) with a loop-exit marker; ~38 ms ≈ 26 fps
+   on paper. The pointer model is ~95 % in the tree; the gap is catalog/residency, not fps.
+   First measure the GPU-hang root cause (one bug, four triggers, `INDIRECT_WINDOW=0` as the
+   discriminator) — without that, heavy scenes stay at 13–18.
 
 The lever register is [lab/levers.md](lab/levers.md). Do not re-propose a `rejected` lever without new
 evidence; the ABI/tables question is closed with numbers there.

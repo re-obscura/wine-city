@@ -27,14 +27,19 @@ end of 30 November: the GPU takes about 22 µs a draw, so the per-draw price and
 have to fall. Constants out of the table is −10 µs a draw (−30 ms); the rest is in
 [performance.md](performance.md).
 
-**4 December:** the best honest run is still 445 at **10.8 / 92.4 ms** (prep 47.7 + GPU 13.9 + back
-12.5 + rest 18.3). With prep at zero, GPU + back + rest is 44.7 ms — already over the 41.6 ms budget.
-The promotion that was to remove the constant-table cost priced at prep 77.5 and ended in Xid 109;
-mesh batch, folded joins and port #6 all ended in the same GPU spin. So the honest 24 is gated on two
-things at once: **the GPU-hang root cause** (one bug, under investigation) and **a descriptor/constant
-ABI that is cheaper by design**, not by another flag. Until then the measured honest ceiling is ~11
-fps (15 in the lightest scenes). FG presents 12.8–14.0/s on top of 10.3 honest — a bonus, not the
-target.
+**4 December, late:** 445 stays the reference at **10.8 / 92.4 ms** (prep 47.7 + GPU 13.9 + back
+12.5 + rest 18.3). With prep at zero, GPU + back + rest is 44.7 ms — already over the 41.6 ms
+budget. The promotion that was to remove the constant-table cost priced at prep 77.5 and ended in
+Xid 109; mesh batch, folded joins and port #6 all ended in the same GPU spin. Two corrections matter:
+the **pointer model is already ~95 % in the tree** (the shader computes the slot and reads
+`heap[base + reg]`, base in user-data); the missing catalogue is cap/residency, not fps (246 fresh
+tables / 824 slots ≈ 1–2 ms; the 24 µs/draw figure predates `TABLE_SAME` and is stale). So the 24
+plan is the **flat tax**: prep 47.7 → ~12 (`ask_once` 12.3 → 2–3, copies 8–13 → 3, textures 5–7 → 3,
+heap sync 3–7 → 1), back 12.5 → 5–7 (lazy landing), rest 18.3 → 5–7 (batched record), GPU 13.9
+(45–70 heavy) → a loop marker; ~38 ms ≈ 26 fps **on paper, not measured**. It is gated on the
+GPU-hang root cause (one bug, four triggers, `INDIRECT_WINDOW=0` as discriminator) and the marker.
+Until both are measured, the honest ceiling stays ~11 fps (15 in the lightest scenes). FG presents
+12.8–14.0/s on top of 10.3 honest — a bonus, not the target.
 
 ---
 
@@ -77,7 +82,8 @@ the question without crashing the game.
 `VICTORY_GPU_TIMING=1` on a diagnostics build, comparing the by-command table. The loop question
 needs the counter first: lowering `VICTORY_SHADER_LOOP_LIMIT` crashes the game at `+0x23cf683`.
 
-**Status.** Not started. The loop-limit experiment is closed: 1 024 and 65 536 both crash.
+**Status.** The non-destructive loop marker is being built; the blind loop limit is closed (1 024 and
+65 536 both crash). 473/473b were cold starts, not a promotion verdict.
 
 ---
 
@@ -95,7 +101,8 @@ returned. A window instead of a batch: `VICTORY_FETCH_BATCH_MS` from 2 to 10; mo
 **How to check.** In-run A/B on the camera scene, where landing dominates and the GPU is free; the
 frame line splits preparing, GPU and returning, so the effect is visible directly.
 
-**Status.** Not started; both switches exist and are read.
+**Status.** Not started; both switches exist and are read. The `ask_once` journal (12.3 → 2–3 ms) and
+lazy landing are the first cuts.
 
 ---
 
@@ -114,8 +121,11 @@ from game slot to host view — in VRAM, or as a 1:1 mirror of the heap.
 (`examples/corpus`) for how many slots a program really needs. The picture must be checked by eye:
 this path has already "improved" the numbers while showing the wrong descriptors.
 
-**Status.** Specified in the lab notebook, not started. `VICTORY_TABLE_CBV_SRV` exists and is off;
-measured alone it takes out ~13 % of CBV slots and does not change the copy volume.
+**Status.** The pointer model is already ~95 % in the tree: the shader computes the slot and reads
+`heap[base + reg]`, with `createHandleFromHeap` and the base in user-data. What is missing is the
+catalogue for slots beyond the mirror — cap/residency, not fps; with `TABLE_SAME` a frame makes 246
+fresh tables / 824 slots ≈ 1–2 ms. The catalogue is deferred; promotion is the next ABI step.
+`VICTORY_TABLE_CBV_SRV` exists and is off.
 
 ---
 

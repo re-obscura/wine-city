@@ -244,6 +244,30 @@ pub(crate) unsafe fn merge(title: *mut u8, now: *const u8, held: *mut u8, len: u
     out
 }
 
+/// Of the `len` bytes at `a` and `b`, the blocks of 32 bytes with a byte
+/// that differs (what [`merge`] counts as new).
+///
+/// # Safety
+/// Both are `len` bytes that can be read; the card may be writing them.
+pub(crate) unsafe fn differing_blocks(a: *const u8, b: *const u8, len: usize) -> u64 {
+    use std::arch::x86_64::{__m256i, _mm256_cmpeq_epi8, _mm256_loadu_si256, _mm256_movemask_epi8};
+    /// # Safety
+    /// [`differing_blocks`]'s; the processor has AVX2 (as the code above assumes).
+    #[target_feature(enable = "avx2")]
+    unsafe fn count(a: *const u8, b: *const u8, n: usize) -> u64 {
+        let mut blocks = 0;
+        for k in 0..n {
+            // SAFETY: block `k`, inside both.
+            let (x, y) = unsafe { (_mm256_loadu_si256(a.add(k * 32).cast::<__m256i>()), _mm256_loadu_si256(b.add(k * 32).cast::<__m256i>())) };
+            blocks += u64::from(_mm256_movemask_epi8(_mm256_cmpeq_epi8(x, y)) != -1);
+        }
+        blocks
+    }
+    // SAFETY: the caller's; the bytes behind the blocks.
+    let blocks = unsafe { count(a, b, len / 32) };
+    blocks + u64::from((len / 32 * 32..len).any(|i| unsafe { a.add(i).read_volatile() != b.add(i).read_volatile() }))
+}
+
 /// Whether the `len` bytes at `a` and `b` differ.
 ///
 /// # Safety

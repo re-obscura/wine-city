@@ -414,7 +414,9 @@ mod tests {
             root_cbvs: Vec::new(),
             root_srvs: Vec::new(),
             table_cbv_srvs: Vec::new(),
+            batch_payload: false,
             root_uavs: Vec::new(),
+            loop_sites: Vec::new(),
             root_indexed_views: Vec::new(),
             code_table: Vec::new(),
         };

@@ -180,7 +180,9 @@ fn build_cs(body: &[u32], threads: u32, lds_bytes: u32) -> HostShader {
         root_cbvs: lowered.root_cbvs,
         root_srvs: lowered.root_srvs,
         table_cbv_srvs: Vec::new(),
+        batch_payload: false,
         root_uavs: lowered.root_uavs,
+        loop_sites: Vec::new(),
         root_indexed_views: res.root_indexed_views,
         code_table: Vec::new(),
     };
@@ -1919,7 +1921,9 @@ fn whole_wave_f64_sum_and_cvt_f32_f64() {
         root_cbvs: lowered.root_cbvs,
         root_srvs: lowered.root_srvs,
         table_cbv_srvs: Vec::new(),
+        batch_payload: false,
         root_uavs: lowered.root_uavs,
+        loop_sites: Vec::new(),
         root_indexed_views: Vec::new(),
         code_table: Vec::new(),
     };
@@ -2131,7 +2135,9 @@ fn build_table_typed_cs(body: &[u32], used: Vec<UsedResource>) -> HostShader {
         root_cbvs: lowered.root_cbvs,
         root_srvs: lowered.root_srvs,
         table_cbv_srvs: Vec::new(),
+        batch_payload: false,
         root_uavs: lowered.root_uavs,
+        loop_sites: Vec::new(),
         root_indexed_views: res.root_indexed_views,
         code_table: Vec::new(),
     };

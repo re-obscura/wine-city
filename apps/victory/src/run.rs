@@ -368,7 +368,7 @@ fn timers(base: usize, size: usize) {
 /// each title+rva twice a second. A title that ends itself when its main
 /// loop has not ticked for a while (the reference title: 30 s) runs on
 /// through slower frames with its tick flag poked. The address must be
-/// writable title data. The reference title's watchdog (title+0x2215a60)
+/// writable title data. the reference title's watchdog (title+0x2215a60)
 /// starts its count again on every pass while title+0x71b6330 has bit 0 set.
 /// An entry `<hash>@<rva>:<byte>` is only for the title build whose image
 /// hash (`victory-image-<hash>.dll`) starts with `<hash>`: the launchers'

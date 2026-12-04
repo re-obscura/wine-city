@@ -118,6 +118,10 @@ mod size_tests;
 mod valu_tests;
 #[cfg(all(test, windows))]
 mod waterfall_tests;
+#[cfg(test)]
+mod loop_mark_tests;
+#[cfg(all(test, windows))]
+mod loop_mark_gpu_tests;
 #[cfg(all(test, windows))]
 mod wave64_tests;
 mod wave;
@@ -132,11 +136,12 @@ pub use lower::{host_settings, promotion_loads, set_host_max_wave, set_host_rdna
 pub use rect::rect_list_gs;
 pub use shader::{
     MEMORY_FAULTS, MEMORY_PAGES, MEMORY_READ_ONLY, ROOT_CBV_SPACE, SAMPLER_SPACE, SLOT_CODE_TABLE,
-    SLOT_FAULTS, SLOT_MEET, SLOT_MEMORY, SLOT_STRIDES, SLOT_STRIDES_COUNT, SLOT_TABLE_STRIDES,
+    SLOT_FAULTS, SLOT_LOOPS, SLOT_MEET, SLOT_MEMORY, SLOT_STRIDES, SLOT_STRIDES_COUNT, SLOT_TABLE_STRIDES,
     SLOT_VIEW_ADDRESSES, USER_DATA_SPACE, VIEW_INTEGER, VIEW_SIGNED, VIEW_STRIDE_BITS, TABLE_CBV_DESCRIPTOR,
     USER_DISPATCH_THREADS_X, USER_MEMORY_BASE, USER_ROOT_ADDRESS, USER_VIEW_ADDRESS,
-    USER_VIEW_BIAS, constants_raw, folded_mask_joins, single_backedge, table_cbv_srv, raw_views,
-    set_raw_views, set_view_heap_limit, view_heap_limit,
+    USER_VIEW_BIAS, PAYLOAD_DWORDS, constants_raw, folded_mask_joins, launch_stage_dwords,
+    LAUNCH_STAGE_BATCH_DWORDS, LAUNCH_STAGE_DWORDS, mesh_batch, mesh_payload_bytes, set_mesh_batch,
+    single_backedge, table_cbv_srv, raw_views, set_raw_views, set_view_heap_limit, view_heap_limit,
 };
 
 /// Whether programs that reach memory by address (ray tracing and what
@@ -176,6 +181,162 @@ pub fn loop_limit() -> u32 {
             lower::LOOP_LIMIT
         }
     })
+}
+
+/// One loop of a translated program, in the order of
+/// [`super::HostShader::loop_sites`]: the two dwords the loop marker adds to in
+/// the root UAV at [`shader::SLOT_LOOPS`] (iterations, then limit exits). The
+/// host reads them once a second (`victory-gpu`'s `loop_mark`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LoopSite {
+    /// The site's dword pair: dwords `2 * site` and `2 * site + 1` of the
+    /// shader's marker buffer.
+    pub site: u32,
+    /// The console bytecode offset of the loop's header block: what names the
+    /// loop in a disassembly of the container.
+    pub offset: u32,
+}
+
+/// The loop marker (`VICTORY_LOOP_MARK`), diagnostics only: a counter of the
+/// iterations each translated loop ran and of the lanes that left it at
+/// [`DEFAULT_LOOP_LIMIT`], added to the translation as UAV atomics on the
+/// loop's exits ([`shader::SLOT_LOOPS`]) and read by the host once a second
+/// (`victory-gpu`'s `loop_mark`). The loop's condition, its data and its
+/// order are untouched: the atomics sit on the edges out of it, and a lane
+/// that hits the limit adds what it ran.
+///
+/// - unset, `0`, `off`: no loop is marked (a translation of a run without the
+///   switch is the one it was before, byte for byte);
+/// - `1`, `all`, `on`: every loop of every program;
+/// - a comma list of container names (`CS_Cloud*`, `CS_SkyRadianceCache`) and
+///   of 16-hex shader hashes as the log prints them (`cc45fea0c4bf642e`): the
+///   loops of the programs those name.
+///
+/// Part of the translation: the shader cache keys on it (`build.rs` picks the
+/// switch up from the source, so `VICTORY_SHADER_SWITCHES` carries it).
+pub fn loop_mark() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        cfg!(feature = "diagnostics") && !matches!(local::mark_spec(), local::MarkSpec::None)
+    })
+}
+
+/// The programs a name list marks: by their name in the container.
+mod local {
+    use super::Container;
+
+    /// `VICTORY_LOOP_MARK`'s value, parsed.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub(super) enum MarkSpec {
+        /// No loop.
+        None,
+        /// Every loop.
+        All,
+        /// The programs these name: name prefixes (`CS_Cloud*`), or 16-hex
+        /// shader hashes.
+        Programs(Vec<String>),
+    }
+
+    /// `VICTORY_LOOP_MARK=top` (`wave74`): the programs the shader census
+    /// (`wt-census`, 4 Dec) puts at the top of the frame's GPU time, and
+    /// `CS_Tree_BatchCull` in reserve. Their loops are the ones the marker
+    /// is asked about first: the rest of the title's programs keep their
+    /// translations untouched, and no part of the root signature's budget is
+    /// spent on them.
+    pub(super) const TOP: [&str; 6] = [
+        "CS_CloudMultiScatteringCache",
+        "CS_SkyRadianceCache",
+        "CS_SkyRadianceCache_Camera_Gather",
+        "CS_Gather_Classified_*",
+        "MS_VS_OctaSLOD",
+        "CS_Tree_BatchCull",
+    ];
+
+    /// `VICTORY_LOOP_MARK`'s value; [`MarkSpec::None`] when unset, `0` or
+    /// unreadable. Pure, for testing.
+    pub(super) fn parse_mark(value: Option<&str>) -> MarkSpec {
+        let Some(value) = value else {
+            return MarkSpec::None;
+        };
+        let spec = value.trim();
+        if spec.is_empty() || spec == "0" || spec.eq_ignore_ascii_case("off") {
+            return MarkSpec::None;
+        }
+        if matches!(spec, "1")
+            || spec.eq_ignore_ascii_case("all")
+            || spec.eq_ignore_ascii_case("on")
+        {
+            return MarkSpec::All;
+        }
+        let mut programs: Vec<String> = Vec::new();
+        for token in spec.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+            if token.eq_ignore_ascii_case("top") || token.eq_ignore_ascii_case("wave74") {
+                for name in TOP {
+                    let name = name.to_owned();
+                    if !programs.contains(&name) {
+                        programs.push(name);
+                    }
+                }
+            } else if !programs.iter().any(|p| p == token) {
+                programs.push(token.to_owned());
+            }
+        }
+        if programs.is_empty() {
+            MarkSpec::None
+        } else {
+            MarkSpec::Programs(programs)
+        }
+    }
+
+    /// [`parse_mark`] of the environment, read once.
+    pub(super) fn mark_spec() -> &'static MarkSpec {
+        static SPEC: std::sync::OnceLock<MarkSpec> = std::sync::OnceLock::new();
+        SPEC.get_or_init(|| parse_mark(std::env::var("VICTORY_LOOP_MARK").ok().as_deref()))
+    }
+
+    /// The program names in the container: the same rule the host's log lines
+    /// use (`victory-gpu`'s `pipeline::container_names`), over the parts.
+    pub(super) fn names(c: &Container) -> Vec<String> {
+        let mut found = Vec::new();
+        for part in &c.parts {
+            for run in part
+                .data
+                .split(|b| !(b.is_ascii_alphanumeric() || *b == b'_'))
+            {
+                if run.len() >= 6
+                    && run.len() <= 96
+                    && run[2] == b'_'
+                    && matches!(&run[..2], b"CS" | b"PS" | b"VS" | b"MS" | b"AS" | b"GS" | b"HS" | b"DS")
+                {
+                    let name = String::from_utf8_lossy(run).into_owned();
+                    if !found.contains(&name) {
+                        found.push(name);
+                    }
+                }
+            }
+        }
+        found
+    }
+
+    /// Whether `c` is one of the programs [`mark_spec`] names.
+    pub(super) fn marked(c: &Container) -> bool {
+        match mark_spec() {
+            MarkSpec::None => false,
+            MarkSpec::All => true,
+            MarkSpec::Programs(list) => {
+                let hash = super::SHADER.with_borrow(Clone::clone);
+                let names = names(c);
+                list.iter().any(|want| {
+                    if want.len() == 16 && want.bytes().all(|b| b.is_ascii_hexdigit()) {
+                        hash.eq_ignore_ascii_case(want)
+                    } else {
+                        let prefix = want.strip_suffix('*').unwrap_or(want);
+                        names.iter().any(|name| name.starts_with(prefix))
+                    }
+                })
+            }
+        }
+    }
 }
 
 /// Whether a pixel shader's helper lane reads its own value where the console reads the first
@@ -370,6 +531,14 @@ pub struct HostShader {
     pub dxil: Vec<u8>,
     /// The user-data dwords the shader reads.
     pub user_data: Vec<UserData>,
+    /// The translated mesh shader declares the batch's payload
+    /// (`VICTORY_MESH_BATCH=1`): 256 bytes, its user data read from the
+    /// amplification stage's payload instead of its root `b0`. False for
+    /// every shader that is not a batch mesh shader (a single-path mesh
+    /// shader declares 4 bytes and reads `b0`). The host decides from this
+    /// flag, and refuses a translation whose payload the stage would
+    /// overwrite (see `pipeline/host.rs`).
+    pub batch_payload: bool,
     /// Immediate samplers: the four sampler words of `s<n>`.
     pub samplers: Vec<[u32; 4]>,
     /// The same samplers decoded, `s<n>` at position n: the static sampler
@@ -388,6 +557,11 @@ pub struct HostShader {
     /// Root UAVs (raw buffers) the shader reads or writes: `u<index>` in
     /// [`ROOT_CBV_SPACE`].
     pub root_uavs: Vec<u8>,
+    /// The loops the marker counts ([`loop_mark`]), in the order of the dword
+    /// pairs of the root UAV at [`shader::SLOT_LOOPS`]; empty without the
+    /// switch. The host gives each shader a buffer of its own, so a site's id
+    /// is its index here.
+    pub loop_sites: Vec<LoopSite>,
     /// Heap descriptors that can be selected from root state at bind time.
     pub root_indexed_views: Vec<crate::resource::RootIndexedView>,
     /// The program's constant table (the code from the first byte it reads
@@ -414,6 +588,28 @@ impl HostShader {
             .unwrap_or(0);
         n.next_multiple_of(4)
     }
+}
+
+/// Dwords a host root signature spends on its parameters, and how many
+/// `D3D12SerializeVersionedRootSignature` allows (64; one more is refused and
+/// the whole pipeline with it).
+///
+/// A 32-bit-constants parameter costs one dword per value, a descriptor table
+/// one, and a root descriptor (root CBV, SRV or UAV) two. A table constant
+/// buffer promoted to a root SRV is therefore a root descriptor here: two
+/// dwords that the table it left behind did not cost the host root signature
+/// at all (the host reaches tables through the bindless heaps). Promotion is
+/// refused **by this budget** and leaves the constant in its table; the shader
+/// has already been translated for the promotion, so there is no way back from
+/// the host pipeline's side — where the refusal would only turn into a refused
+/// pipeline, i.e. missing draws.
+pub const ROOT_SIGNATURE_DWORDS: u32 = 64;
+
+/// The dwords `user_data + root_descriptors + promoted` take together, where
+/// `promoted` counts table constant buffers bound as root descriptors in
+/// addition to the ordinary ones. (See [`ROOT_SIGNATURE_DWORDS`].)
+pub fn root_signature_dwords(user_data: u32, root_descriptors: u32, promoted: u32) -> u32 {
+    user_data + 2 * root_descriptors + 2 * promoted
 }
 
 /// One dword of user data and the root parameter that fills it.
@@ -554,6 +750,15 @@ fn corpus_note(native: &NativeProgram, res: &resource::Resources, l: &lower::Low
     stage[1].fetch_add(far.len() as u64, Relaxed);
     stage[2].fetch_add(slots, Relaxed);
     HIST[slots.min(64) as usize].fetch_add(1, Relaxed);
+    PROGRAM_NOTE.with(|note| {
+        if let Some(f) = note.borrow_mut().as_mut() {
+            f(ProgramNote {
+                fixed_loads: fixed.len() as u64,
+                slots,
+                tables: far.len() as u64,
+            });
+        }
+    });
     let cbv = entries[2];
     CORPUS[19].fetch_add(u64::from(cbv > 0), Relaxed);
     CORPUS[20].fetch_add(u64::from(cbv > 0 && clean >= cbv), Relaxed);
@@ -593,6 +798,31 @@ thread_local! {
 /// afterwards on this thread (none for a program without one).
 pub fn note_code_tables(with: impl FnMut(u64) + 'static) {
     CODE_TABLE_NOTE.with(|note| *note.borrow_mut() = Some(Box::new(with)));
+}
+
+/// One program's share of the counts [`corpus`] gathers: the fixed-address
+/// descriptor loads (static loads), the slots the host copies for its tables,
+/// and the number of tables it names.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct ProgramNote {
+    /// Descriptor loads at an address fixed in the code (`CORPUS[8]`).
+    pub fixed_loads: u64,
+    /// Slots up to the farthest register of each table (`CORPUS[14]`).
+    pub slots: u64,
+    /// Tables the program names (`CORPUS[15]`).
+    pub tables: u64,
+}
+
+thread_local! {
+    /// Set by [`note_program`] for programs translated on this thread.
+    static PROGRAM_NOTE: std::cell::RefCell<Option<Box<dyn FnMut(ProgramNote)>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Calls `with` for each program translated afterwards on this thread. Off by
+/// default, so a run's translation is byte-for-byte unchanged.
+pub fn note_program(with: impl FnMut(ProgramNote) + 'static) {
+    PROGRAM_NOTE.with(|note| *note.borrow_mut() = Some(Box::new(with)));
 }
 
 /// Programs by the slots the host copies for their tables: 64 is 64 or more.
@@ -968,6 +1198,9 @@ fn emit_forms(
     io: &io::Io,
     res: &resource::Resources,
 ) -> Result<HostShader, ShaderError> {
+    // Whether this program's loops are marked (`VICTORY_LOOP_MARK`, for the
+    // retries below too: the lowering reads it once per translation).
+    lower::set_loop_mark(loop_mark() && local::marked(c));
     // (what an earlier program's lowering on this thread left behind)
     lower::take_needs();
     // The programs `VICTORY_WAVE_FOLDED_FORCE` names: folded first of all, before
@@ -1386,9 +1619,23 @@ fn widens_exec(native: &NativeProgram) -> bool {
     })
 }
 
+/// Programs the folded form leaves alone unless asked: the particle light atlas.
+///
+/// `ptfx_CS_lightAtlas_Sprite` and `_Trail` are 64-lane compute programs with 129
+/// registers a lane. Folded for a 32-lane host they hold 258 registers a lane, past
+/// the 255 an NVIDIA thread has, so the driver spills inside the loop over every
+/// light of every particle: 13-135 ms of card time a frame indoors on an RTX 5070,
+/// 35-75 ms a frame in clubs on an RTX 4090 (KyleS98/VIctory-Neo f7ef890, upstream
+/// 38c1d10a by nyxctura). The wave operations are a min, a max and an OR of the
+/// lanes' light words, each lane taking only the lights of its own bits: each
+/// 32-lane half doing them alone (local waves) gives every lane the same lights,
+/// exact, with no LDS and no barrier.
+const UNFOLDED_BY_DEFAULT: &[&str] = &["lightAtlas"];
+
 /// For finding which folded program does what: `VICTORY_WAVE_FOLDED_ONLY=<text>,<text>...`
 /// folds only containers holding one of the texts (a program name, `CS_ShadowRender`...),
-/// `VICTORY_WAVE_FOLDED_SKIP=<text>,...` none that hold one.
+/// `VICTORY_WAVE_FOLDED_SKIP=<text>,...` none that hold one. Unset, the skip list is
+/// [`UNFOLDED_BY_DEFAULT`]; set empty (`VICTORY_WAVE_FOLDED_SKIP=`), nothing is skipped.
 fn fold_named(c: &Container) -> bool {
     type Texts = std::sync::OnceLock<Option<Vec<String>>>;
     static ONLY: Texts = std::sync::OnceLock::new();
@@ -1405,7 +1652,10 @@ fn fold_named(c: &Container) -> bool {
         })
     };
     let only = ONLY.get_or_init(|| texts("VICTORY_WAVE_FOLDED_ONLY"));
-    let skip = SKIP.get_or_init(|| texts("VICTORY_WAVE_FOLDED_SKIP"));
+    let skip = SKIP.get_or_init(|| {
+        texts("VICTORY_WAVE_FOLDED_SKIP")
+            .or_else(|| Some(UNFOLDED_BY_DEFAULT.iter().map(|t| t.to_string()).collect()))
+    });
     only.as_ref().is_none_or(holds) && !skip.as_ref().is_some_and(holds)
 }
 
@@ -1779,6 +2029,7 @@ fn emit_program(
         stage: native.stage,
         dxil: l.dxil,
         user_data: l.user_data,
+        batch_payload: l.batch_payload,
         static_samplers: l
             .samplers
             .iter()
@@ -1796,6 +2047,7 @@ fn emit_program(
         root_srvs: l.root_srvs,
         table_cbv_srvs: l.table_cbv_srvs,
         root_uavs: l.root_uavs,
+        loop_sites: l.loop_sites,
         root_indexed_views: res.root_indexed_views.clone(),
         code_table: l.code_table,
     };
@@ -2603,7 +2855,9 @@ mod tests {
             root_cbvs: Vec::new(),
             root_srvs: Vec::new(),
             table_cbv_srvs: Vec::new(),
+            batch_payload: false,
             root_uavs: Vec::new(),
+            loop_sites: Vec::new(),
             root_indexed_views: Vec::new(),
             code_table: Vec::new(),
         };
@@ -2617,7 +2871,9 @@ mod tests {
                 root_cbvs: Vec::new(),
                 root_srvs: Vec::new(),
             table_cbv_srvs: Vec::new(),
+            batch_payload: false,
                 root_uavs: Vec::new(),
+                loop_sites: Vec::new(),
                 root_indexed_views: Vec::new(),
                 code_table: Vec::new(),
             })
@@ -3230,7 +3486,9 @@ mod tests {
             root_cbvs: l.root_cbvs,
             root_srvs: l.root_srvs,
             table_cbv_srvs: l.table_cbv_srvs.clone(),
+            batch_payload: l.batch_payload,
             root_uavs: l.root_uavs,
+            loop_sites: l.loop_sites,
             root_indexed_views: Vec::new(),
             code_table: Vec::new(),
         };
@@ -3367,7 +3625,9 @@ mod tests {
                 root_cbvs: l.root_cbvs,
                 root_srvs: l.root_srvs,
             table_cbv_srvs: l.table_cbv_srvs.clone(),
+            batch_payload: l.batch_payload,
                 root_uavs: l.root_uavs,
+                loop_sites: l.loop_sites,
                 root_indexed_views: Vec::new(),
                 code_table: Vec::new(),
             };
@@ -3518,7 +3778,9 @@ mod tests {
                 root_cbvs: l.root_cbvs,
                 root_srvs: l.root_srvs,
             table_cbv_srvs: l.table_cbv_srvs.clone(),
+            batch_payload: l.batch_payload,
                 root_uavs: l.root_uavs,
+                loop_sites: l.loop_sites,
                 root_indexed_views: Vec::new(),
                 code_table: Vec::new(),
             };
@@ -3936,7 +4198,9 @@ mod barycentric_tests {
             root_cbvs: Vec::new(),
             root_srvs: Vec::new(),
             table_cbv_srvs: Vec::new(),
+            batch_payload: false,
             root_uavs: Vec::new(),
+            loop_sites: Vec::new(),
             root_indexed_views: Vec::new(),
             code_table: Vec::new(),
         };

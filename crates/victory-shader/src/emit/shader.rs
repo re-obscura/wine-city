@@ -13,19 +13,100 @@ pub const SAMPLER_SPACE: u32 = 0;
 /// `t<root parameter index>` in this space.
 pub const ROOT_CBV_SPACE: u32 = 1;
 
-/// The bytes of payload every translated mesh shader declares and never
-/// reads: 4 with `VICTORY_MESH_LAUNCH=1` (or `alt`), none otherwise. With it
-/// the host puts its amplification shader (`crate::launch`'s `launch.hlsl`)
-/// in front of mesh draws. Off by default: a mesh shader of ours declares a
-/// payload only when the host's stage is on to write it.
+/// The bytes of payload every translated mesh shader declares: 4 with
+/// `VICTORY_MESH_LAUNCH=1` (or `alt`), none otherwise; with
+/// `VICTORY_MESH_BATCH=1` the user-data block of [`PAYLOAD_DWORDS`] dwords the
+/// amplification stage copies from the record's block, which the shader then
+/// reads instead of its root `b0` (`Shader::mesh_payload_ptr`). With it the
+/// host puts its amplification shader (`crate::launch`'s `launch.hlsl`,
+/// `launch_batch.hlsl` for a batch) in front of mesh draws. Off by default: a
+/// mesh shader of ours declares a payload only when the host's stage is on to
+/// write it.
 pub fn mesh_payload_bytes() -> u32 {
-    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    if *ON.get_or_init(|| matches!(std::env::var("VICTORY_MESH_LAUNCH").as_deref(), Ok("1") | Ok("alt"))) {
-        4
+    if !mesh_launched() {
+        return 0;
+    }
+    if mesh_batch() {
+        PAYLOAD_DWORDS * 4
     } else {
-        0
+        4
     }
 }
+
+/// Dwords of a mesh shader's user-data block a batch carries: as many as the
+/// root signature can hold, so any user-data index a mesh shader reads is
+/// there. The amplification stage of a batch copies this many dwords from the
+/// record's block into the payload.
+pub const PAYLOAD_DWORDS: u32 = 64;
+
+/// Dwords the host's amplification stage adds to a mesh pipeline's root
+/// signature with the single path (`victory-gpu`'s `crate::launch::params`):
+/// the three constants, the record and the budget (`2 + 2`).
+pub const LAUNCH_STAGE_DWORDS: u32 = 7;
+
+/// The same for a batch: the single path's parameters and the blocks.
+pub const LAUNCH_STAGE_BATCH_DWORDS: u32 = 9;
+
+/// What the host's stage takes from the root signature's budget now: nothing
+/// without `VICTORY_MESH_LAUNCH`, [`LAUNCH_STAGE_DWORDS`] or
+/// [`LAUNCH_STAGE_BATCH_DWORDS`] with it. The promotion budget keeps this
+/// room on a mesh shader, so a pipeline that fits without the stage does not
+/// lose its stage (and, under a batch, every draw of it) once the flag is on.
+pub fn launch_stage_dwords() -> u32 {
+    if !mesh_launched() {
+        0
+    } else if mesh_batch() {
+        LAUNCH_STAGE_BATCH_DWORDS
+    } else {
+        LAUNCH_STAGE_DWORDS
+    }
+}
+
+/// Whether the host's amplification stage is on at all (`VICTORY_MESH_LAUNCH`).
+pub fn mesh_launched() -> bool {
+    matches!(std::env::var("VICTORY_MESH_LAUNCH").as_deref(), Ok("1") | Ok("alt"))
+}
+
+thread_local! {
+    /// Tests that force the batch's payload mode for one thread: the mode
+    /// decides what the emitted shader reads, and the tests run side by side.
+    static BATCH_HERE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
+/// [`mesh_batch`], forced for this thread (tests, and a tool that translates
+/// one shader both ways).
+pub fn set_mesh_batch(on: bool) {
+    BATCH_HERE.with(|b| b.set(Some(on)));
+}
+
+/// Whether records are launched in batches (`VICTORY_MESH_BATCH=1`, and the
+/// amplification stage on): the mesh shader reads its user data from the
+/// payload the stage writes, and its root views with the full byte offset of
+/// their view in the bound copy ([`USER_VIEW_BIAS`]).
+pub fn mesh_batch() -> bool {
+    #[cfg(test)]
+    if let Some(on) = BATCH_HERE.with(|b| b.get()) {
+        return on;
+    }
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        matches!(std::env::var("VICTORY_MESH_LAUNCH").as_deref(), Ok("1"))
+            && std::env::var_os("VICTORY_MESH_BATCH").is_some_and(|v| v == "1")
+    })
+}
+
+/// Whether a translation of a mesh shader (`mesh`) is a batch translation:
+/// it declares [`PAYLOAD_DWORDS`] dwords (256 bytes), reads its user data
+/// there, and its unit is one amplification stage per run. The same switch
+/// decides the payload's size in [`Shader::finish`] and `container::psv`;
+/// [`super::lower::Lowered::batch_payload`] records it for
+/// [`super::HostShader::batch_payload`], so the host decides from the
+/// translation itself rather than scanning its DXIL for a name LLVM does not
+/// keep.
+pub(crate) fn batch_payload_of(mesh: bool) -> bool {
+    mesh && mesh_batch()
+}
+
 /// The register space the host's amplification shader binds in (`b0`,
 /// `t0`, `u0`): no translated shader binds there.
 pub const LAUNCH_SPACE: u32 = 9;
@@ -93,6 +174,15 @@ pub const SLOT_FAULTS: u8 = 253;
 /// Root UAV `u<SLOT_MEET>`: three dwords the face-relocation compute adds to,
 /// meetings, wait iterations and wait atomics. Ours, not the title's.
 pub const SLOT_MEET: u8 = 252;
+/// Root UAV `u<SLOT_LOOPS>`: the loop marker (`VICTORY_LOOP_MARK`, diagnostics
+/// only). Two dwords per loop of the program, in the order of
+/// [`super::HostShader::loop_sites`]: the iterations the loop's lanes ran
+/// (added on the loop's exit and on its limit exit) and how many lanes left it
+/// at [`super::DEFAULT_LOOP_LIMIT`]. Ours, not the title's. Bound once per
+/// marked shader, by the host, to a buffer of its own (`victory-gpu`'s
+/// `loop_mark`), so a site's id is its index in that shader's translation: no
+/// shader shares a counter with another.
+pub const SLOT_LOOPS: u8 = 251;
 /// Entries of the [`SLOT_MEMORY`] directory: title addresses below 128 GiB.
 pub const MEMORY_PAGES: u32 = 1 << 21;
 /// In a directory entry's first dword: shaders do not store there by address
@@ -350,6 +440,8 @@ pub(crate) struct Shader {
     /// Thread-group shared memory, in dwords.
     pub lds_dwords: u32,
     lds: Option<V>,
+    /// The payload of a batch (`getMeshPayload`), made once in the entry.
+    payload: Option<V>,
     main: V,
     pub entry: usize,
 }
@@ -404,6 +496,7 @@ impl Shader {
             wave_size: None,
             lds_dwords: 0,
             lds: None,
+            payload: None,
             main,
             entry,
         }
@@ -441,6 +534,27 @@ impl Shader {
         let mut all = vec![self.m.i32(opcode)];
         all.extend(args);
         self.m.call(block, f, all)
+    }
+
+    /// The payload a batch's amplification stage writes, in the entry block:
+    /// a `{ i32 x [`PAYLOAD_DWORDS`] }` struct, as `launch.hlsl` has it.
+    pub fn mesh_payload_ptr(&mut self) -> V {
+        if let Some(p) = self.payload {
+            return p;
+        }
+        let fields = vec![self.t.i32; PAYLOAD_DWORDS as usize];
+        let ty = self.m.named_struct("struct.Payload", fields);
+        let ptr = self.m.ptr(ty);
+        let p = self.op(
+            self.entry,
+            "getMeshPayload.struct.Payload",
+            Attr::ReadOnly,
+            ptr,
+            170,
+            &[],
+        );
+        self.payload = Some(p);
+        p
     }
 
     /// The handle of the user-data constant buffer, made in the entry block.
@@ -1208,5 +1322,23 @@ mod tests {
         );
         assert_eq!(on.1, Some(0), "with it, no block has two back edges");
         assert_ne!(off.0, on.0, "and its DXIL changes");
+    }
+
+    /// The structural batch-payload flag is the batch switch on a mesh
+    /// shader and nothing else: a single-path mesh translation (4-byte
+    /// payload, user data from `b0`) or any other stage records false, so
+    /// the host refuses a batch over it instead of overwriting its payload.
+    #[test]
+    fn the_batch_payload_flag_is_the_batch_switch_on_a_mesh_shader() {
+        set_mesh_batch(false);
+        assert!(!batch_payload_of(true), "a single-path mesh shader reads `b0`");
+        assert!(!batch_payload_of(false));
+        set_mesh_batch(true);
+        assert!(
+            batch_payload_of(true),
+            "a batch translation declares 256 bytes and reads its user data there"
+        );
+        assert!(!batch_payload_of(false), "no stage but a mesh one has a payload");
+        set_mesh_batch(false);
     }
 }

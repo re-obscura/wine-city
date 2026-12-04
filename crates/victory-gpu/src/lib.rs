@@ -46,6 +46,8 @@ mod host;
 #[cfg(windows)]
 mod indirect;
 #[cfg(windows)]
+mod loop_mark;
+#[cfg(windows)]
 mod inplace;
 #[cfg(windows)]
 #[cfg(windows)]
@@ -69,6 +71,8 @@ mod picked;
 mod pool;
 #[cfg(all(windows, feature = "diagnostics"))]
 mod popwatch;
+#[cfg(windows)]
+mod prep;
 #[cfg(windows)]
 mod primitive;
 pub mod query;
@@ -109,10 +113,16 @@ mod upload;
 mod watch;
 #[cfg(windows)]
 mod texback;
+#[cfg(windows)]
+mod texbag;
+#[cfg(windows)]
+mod throttle;
 
 #[cfg(windows)]
 pub use host::on_failure;
 pub use host::log_defrag_counters;
+#[cfg(windows)]
+pub use loop_mark::log_loop_marker;
 
 /// Whether `switch` is on now, if it is one of those `VICTORY_AB` turns on and
 /// off while the title runs (`ab`).

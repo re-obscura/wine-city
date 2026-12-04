@@ -483,6 +483,20 @@ impl Module {
         self.blocks[block].phis.push(i);
         V::Inst(i)
     }
+    /// The address of field `index` of the struct `ptr` points to.
+    pub fn field(&mut self, block: usize, ptr: V, index: u32) -> V {
+        let TypeDef::Ptr(st, space) = self.types[self.type_of(ptr).0 as usize] else {
+            panic!("field of a non-pointer")
+        };
+        let TypeDef::Struct(_, fields) = &self.types[st.0 as usize] else {
+            panic!("field of a non-struct")
+        };
+        let ty = self.ptr_in(fields[index as usize], space);
+        let zero = self.i32(0);
+        let i = self.i32(index);
+        self.push(block, ty, Op::Gep(st, ptr, vec![zero, i]))
+    }
+
     /// The address of element `index` of the array `ptr` points to.
     pub fn element(&mut self, block: usize, ptr: V, index: V) -> V {
         let TypeDef::Ptr(arr, space) = self.types[self.type_of(ptr).0 as usize] else {

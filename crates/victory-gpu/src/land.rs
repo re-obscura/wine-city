@@ -37,6 +37,8 @@
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Condvar, Mutex, MutexGuard, OnceLock};
 
+use crate::safecopy::Merged;
+
 /// The unit pieces are cut in (of title memory), and the guards' blocks.
 pub(crate) const BLOCK: usize = 64 << 10;
 /// The unit title memory is there or not in.
@@ -65,6 +67,18 @@ fn threads() -> usize {
 fn beside_on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("VICTORY_LAND_BESIDE").is_none_or(|v| v != "0"))
+}
+
+/// Whether a whole 4 KiB page nothing but shaders wrote since the copy took
+/// it goes into title memory with one copy, and no dword of it at a time
+/// (`VICTORY_LAND_PAGES=1`; off by default).
+///
+/// A page of a piece that a refresh found written by the title, or that
+/// another flight may write beside, keeps the exact path: the merge stores
+/// only the dwords the card changed, and the title's own bytes around them.
+fn pages_on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("VICTORY_LAND_PAGES").is_some_and(|v| v == "1"))
 }
 
 /// Whether pieces an earlier fetch holds as they are now are left out
@@ -120,13 +134,21 @@ pub(crate) mod stat {
     pub(crate) const HAD_BYTES: usize = 24;
     /// Jobs.
     pub(crate) const JOBS: usize = 25;
-    pub(crate) const COUNT: usize = 26;
+    /// Pages of 4 KiB put in whole, with one copy (VICTORY_LAND_PAGES).
+    pub(crate) const WHOLE: usize = 26;
+    pub(crate) const COUNT: usize = 27;
 }
 
 static STATS: [AtomicU64; stat::COUNT] = [const { AtomicU64::new(0) }; stat::COUNT];
 
 pub(crate) fn count(which: usize, n: u64) {
     STATS[which].fetch_add(n, Ordering::Relaxed);
+}
+
+/// For tests: pages of 4 KiB put in whole so far ([`stat::WHOLE`]).
+#[cfg(test)]
+pub(crate) fn whole_landed() -> u64 {
+    STATS[stat::WHOLE].load(Ordering::Relaxed)
 }
 
 /// Adds the microseconds since `from` to `which`; now.
@@ -179,9 +201,9 @@ pub(crate) fn log(frames: f64) {
     );
     tracing::info!(
         "landed per frame: {:.0} pieces, {:.0} with a new byte; of their {:.0} pages of 4 KiB {:.0} with a new byte ({:.1} MB), \
-         {:.1} MB in blocks of 32 bytes with one, {:.2} MB put as dwords; {:.0} pieces through a view of ours \
-         (VICTORY_LAND_BESIDE={}), {:.0} through the title's; {:.0} pages not there; asked for twice in a landing {:.1} MB; \
-         held already by an earlier fetch {:.0} pieces {:.1} MB (VICTORY_LAND_SKIP={})",
+         {:.1} MB in blocks of 32 bytes with one, {:.2} MB put as dwords, {:.0} pages put in whole (VICTORY_LAND_PAGES={}); \
+         {:.0} pieces through a view of ours (VICTORY_LAND_BESIDE={}), {:.0} through the title's; {:.0} pages not there; asked \
+         for twice in a landing {:.1} MB; held already by an earlier fetch {:.0} pieces {:.1} MB (VICTORY_LAND_SKIP={})",
         s[stat::PIECES],
         s[stat::NEW_PIECES],
         s[stat::PAGES],
@@ -189,6 +211,8 @@ pub(crate) fn log(frames: f64) {
         mb(s[stat::NEW_PAGES] * PAGE as f64),
         mb(s[stat::NEW_BLOCKS] * 32.0),
         mb(s[stat::DWORDS] * 4.0),
+        s[stat::WHOLE],
+        u8::from(pages_on()),
         s[stat::BESIDE],
         u8::from(beside_on()),
         s[stat::DIRECT],
@@ -590,6 +614,11 @@ pub(crate) struct Notes {
     /// Per piece put beside the guards, all of it: its 64 KiB block and the
     /// copy it was landed through (which the job holds until the flush).
     landed: Vec<(usize, *const crate::shadow::Shadow)>,
+    /// Pages of 4 KiB a piece put in whole, by number: a second page of that
+    /// number in the job keeps the exact path, as the copy it is landed
+    /// through may hold older bytes than the one put in, which a copy over
+    /// the whole page would undo ([`whole_page`]).
+    pages_landed: std::collections::HashSet<usize>,
 }
 
 // SAFETY: the pointers are used by the job that has the notes, in `flush`.
@@ -623,6 +652,7 @@ static TAKEN: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
 impl Notes {
     /// At the end of a job: what it wrote beside the guards is noted.
     pub(crate) fn flush(&mut self) {
+        self.pages_landed.clear();
         if self.pages.is_empty() {
             return;
         }
@@ -709,6 +739,98 @@ pub(crate) unsafe fn piece_kept(
     unsafe { piece_at(title, now, held, parts, true, notes, beside_on(), copy, Some(kept)) }
 }
 
+/// One page of 4 KiB of a piece, put in whole (`VICTORY_LAND_PAGES`): the
+/// card's bytes of it go into title memory and into the copy with one copy
+/// each, and no dword is looked at (`None`: the page is not one the fast
+/// path may take, and the merge does it).
+///
+/// A page is one the fast path may take where all of this holds, which is
+/// what says the title wrote nothing of it since the copy took it, so that
+/// no byte of the title's there is newer than the copy's and the card's may
+/// go over all of it:
+///
+/// - the copy took it whole at a known asking (`Shadow::taken_at`), and
+/// - the journal has no write of the title's to the block after that asking
+///   (`crate::watch::written_at`): the mask of what the processor wrote since
+///   a copy took it, which every refresh asks the kernel for;
+/// - the page holds the copy's bytes still, looked at again (the journal is
+///   only as fresh as its last asking): nothing of the title's is newer than
+///   the copy there; and
+/// - no landing put a page of that number in already (`notes`): another
+///   copy's bytes may be older than the ones landed there, which the merge
+///   keeps and a copy over the page would undo.
+///
+/// # Safety
+/// `into`, `now` and `held` hold `from..from + n` of one page of title
+/// memory, `n` bytes of it, and the page is there; `copy` outlives the
+/// landing, and nothing but the card writes `now` there.
+unsafe fn whole_page(
+    into: usize,
+    title: usize,
+    now: *const u8,
+    held: *mut u8,
+    from: usize,
+    n: usize,
+    copy: *const crate::shadow::Shadow,
+    notes: &mut Notes,
+) -> Option<Merged> {
+    if n != PAGE || copy.is_null() || !(title + from).is_multiple_of(PAGE) {
+        return None;
+    }
+    let page = (title + from) / PAGE;
+    // (The journal's unit is the 64 KiB block, as the guards' and `taken`'s.)
+    let block = (title + from) / BLOCK;
+    // SAFETY: the caller's; the copy is held for as long as the landing.
+    let taken = unsafe { (*copy).taken_at(page) }?;
+    if crate::watch::written_at(block) > taken || notes.pages_landed.contains(&page) {
+        return None;
+    }
+    // The journal is as fresh as the last asking of the block; a write of the
+    // title's no asking has come after is not in it. One look more: the page
+    // holds the copy's bytes still, so nothing of the title's that the copy
+    // does not hold is there to lose.
+    let mut was = [0u8; PAGE];
+    if !crate::host::read_into((title + from) as *const u8, &mut was) {
+        return None;
+    }
+    // SAFETY: the copy's side, ours, `n` bytes; the page just read.
+    if unsafe { crate::safecopy::differ(was.as_ptr(), held.add(from), n) } {
+        return None;
+    }
+    // SAFETY: inside the page and the copy's side, which are `n` bytes.
+    let new = unsafe { crate::safecopy::differing_blocks(now.add(from), held.add(from), n) };
+    if new == 0 {
+        return Some(Merged { there: true, ..Merged::default() });
+    }
+    // SAFETY: inside the page; title memory by an address that shows it,
+    // read and written as [`merge`]'s, and a page that is away leaves
+    // through the failing exit (`Some` of what was put of it stands, and
+    // the merge takes the page then).
+    if !unsafe { crate::safecopy::copy(into.wrapping_add(from) as *mut u8, now.add(from), n) } {
+        return None;
+    }
+    // SAFETY: the copy's side, ours, `n` bytes.
+    unsafe { std::ptr::copy_nonoverlapping(now.add(from), held.add(from), n) };
+    Some(Merged { new, dwords: (n / 4) as u64, there: true })
+}
+
+/// [`piece`], and whether a whole page nothing but shaders wrote goes in
+/// with one copy (for tests, without the switch).
+#[cfg(test)]
+#[allow(clippy::too_many_arguments)]
+pub(crate) unsafe fn piece_pages(
+    title: usize,
+    now: *const u8,
+    held: *mut u8,
+    parts: &[(usize, usize)],
+    take: bool,
+    notes: &mut Notes,
+    copy: *const crate::shadow::Shadow,
+) -> u64 {
+    // SAFETY: the caller's.
+    unsafe { piece_at_switched(title, now, held, parts, take, notes, beside_on(), copy, None, true) }
+}
+
 /// [`piece`], and whether a view of ours is looked for; `kept`: the parts of
 /// the piece that could not be put and were not taken into the copy's side
 /// are added there (as offsets in the piece).
@@ -725,7 +847,29 @@ unsafe fn piece_at(
     notes: &mut Notes,
     beside: bool,
     copy: *const crate::shadow::Shadow,
+    kept: Option<&mut Vec<(usize, usize)>>,
+) -> u64 {
+    // SAFETY: the caller's.
+    unsafe { piece_at_switched(title, now, held, parts, take, notes, beside, copy, kept, pages_on()) }
+}
+
+/// [`piece_at`], and whether a whole page nothing but shaders wrote goes in
+/// with one copy.
+///
+/// # Safety
+/// [`piece`]'s.
+#[allow(clippy::too_many_arguments)]
+unsafe fn piece_at_switched(
+    title: usize,
+    now: *const u8,
+    held: *mut u8,
+    parts: &[(usize, usize)],
+    take: bool,
+    notes: &mut Notes,
+    beside: bool,
+    copy: *const crate::shadow::Shadow,
     mut kept: Option<&mut Vec<(usize, usize)>>,
+    whole_pages: bool,
 ) -> u64 {
     let Some(end) = parts.last().map(|p| p.1) else {
         return 0;
@@ -770,35 +914,49 @@ unsafe fn piece_at(
         if !differing[(title + from) / PAGE - base] {
             return;
         }
-        // SAFETY: the caller's; title memory, by an address that shows it
-        // (`beside`) or the title's own.
-        let merge = |take| unsafe { crate::safecopy::merge(into.wrapping_add(from) as *mut u8, now.add(from), held.add(from), n, take) };
-        // With `kept` nothing is taken into the copy's side before the bytes
-        // are known to be in title memory — not even through a view of ours
-        // (`beside`), where a page the game let go fails the merge just the
-        // same: the caller keeps what was not put in ([`piece_kept`]).
-        let mut done = merge(take && beside.is_some() && kept.is_none());
-        if !done.there && beside.is_none() {
-            // Away only while the runtime changes a mapping beside it: the
-            // rest of it when that is done. What is still not there then is
-            // taken as the caller says.
-            let mut put = done.dwords;
-            let again = crate::watch::again_after_change(since, || {
-                done = merge(false);
-                put += done.dwords;
-                done.there
-            });
-            if !again && take {
-                // A last look: the bytes may be there now. With `kept` they
-                // are not taken into the copy's side where they are not — the
-                // caller puts them there later ([`piece_kept`]).
-                done = merge(kept.is_none());
-                put += done.dwords;
+        // A page the title wrote nothing of since the copy took it: the
+        // card's bytes of it go in whole (VICTORY_LAND_PAGES). Every other
+        // page, as before: what the card changed, dword by dword.
+        let whole = if whole_pages { unsafe { whole_page(into, title, now, held, from, n, copy, notes) } } else { None };
+        let done = match whole {
+            Some(done) => {
+                count(stat::WHOLE, u64::from(done.new > 0));
+                done
             }
-            done.dwords = put;
-            // (What was new to the first try was new.)
-            done.new = done.new.max(1);
-        }
+            None => {
+                // SAFETY: the caller's; title memory, by an address that shows it
+                // (`beside`) or the title's own.
+                let merge =
+                    |take| unsafe { crate::safecopy::merge(into.wrapping_add(from) as *mut u8, now.add(from), held.add(from), n, take) };
+                // With `kept` nothing is taken into the copy's side before the bytes
+                // are known to be in title memory — not even through a view of ours
+                // (`beside`), where a page the game let go fails the merge just the
+                // same: the caller keeps what was not put in ([`piece_kept`]).
+                let mut done = merge(take && beside.is_some() && kept.is_none());
+                if !done.there && beside.is_none() {
+                    // Away only while the runtime changes a mapping beside it: the
+                    // rest of it when that is done. What is still not there then is
+                    // taken as the caller says.
+                    let mut put = done.dwords;
+                    let again = crate::watch::again_after_change(since, || {
+                        done = merge(false);
+                        put += done.dwords;
+                        done.there
+                    });
+                    if !again && take {
+                        // A last look: the bytes may be there now. With `kept` they
+                        // are not taken into the copy's side where they are not — the
+                        // caller puts them there later ([`piece_kept`]).
+                        done = merge(kept.is_none());
+                        put += done.dwords;
+                    }
+                    done.dwords = put;
+                    // (What was new to the first try was new.)
+                    done.new = done.new.max(1);
+                }
+                done
+            }
+        };
         if !done.there && let Some(kept) = kept.as_deref_mut() {
             // (The part, though only some block of it may be the one that is
             // not there: the caller keeps what still differs there.)
@@ -809,6 +967,11 @@ unsafe fn piece_at(
         missing += u64::from(!done.there);
         if done.new > 0 {
             new_pages += 1;
+            if whole_pages {
+                // (A page of this number put in by any path: a second one keeps
+                // the exact path — see [`whole_page`].)
+                notes.pages_landed.insert((title + from) / PAGE);
+            }
             if beside.is_some() {
                 let page = (title + from) / PAGE;
                 // (Two parts in one page.)

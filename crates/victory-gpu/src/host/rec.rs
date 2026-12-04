@@ -41,6 +41,22 @@
 //! resources, and a global wait there would wait for every buffer in the
 //! list.
 //!
+//! `VICTORY_BARRIERS_BATCH=1` (off by default) keeps what is held past the
+//! commands that set state alone ([`Rec::state`], [`Rec::six`]): a draw's
+//! pipeline, root signature, constants, views, targets, input layout. Those
+//! touch no resource, so a barrier asked for before them may go after them,
+//! in front of the draw that needs it, and it then goes in the same call as
+//! the other barriers asked for that draw — a few calls become one. It is the
+//! join of [`Rec::on`] taken one step further: the join ends at the first use
+//! of the list, and in a camera frame 327 lists asked for 2 880 barrier calls
+//! between 3 037 draws, most of them one command before the setters of the
+//! draw they were asked for. A command that runs shaders, copies or clears
+//! touches the list itself and still records what is held first, so nothing
+//! is ever recorded after the work that reads the resource: the commands of
+//! this kind that name the list through another interface (`DispatchMesh`)
+//! ask for [`Rec::flush_held`] where they are recorded. Off, every use of the
+//! list records what is held, byte for byte as before.
+//!
 //! `VICTORY_QUIET_WAITS=1` (off by default) leaves out a full wait of ours —
 //! the one a title's barrier on buffers becomes, and the one our indirect
 //! clamp records before its pass — when nothing that writes was recorded in
@@ -57,11 +73,37 @@ use windows::Win32::Graphics::Direct3D12::*;
 /// Whether barriers are held now (`VICTORY_JOIN_BARRIERS=1`, or its phase
 /// of `VICTORY_AB`).
 pub(crate) fn on() -> bool {
+    // Batches are held longer than the join alone holds them: the flag of
+    // its own means nothing without the holding (`VICTORY_BARRIERS_BATCH`).
+    if batching() {
+        return true;
+    }
     if let Some(on) = crate::ab::pick("VICTORY_JOIN_BARRIERS") {
         return on;
     }
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("VICTORY_JOIN_BARRIERS").is_some_and(|v| v == "1"))
+}
+
+/// Whether what is held is kept past the commands that set state alone
+/// (`VICTORY_BARRIERS_BATCH=1`; off by default; A/B-able with
+/// `VICTORY_AB=<s>,VICTORY_BARRIERS_BATCH`).
+///
+/// Such a command names no resource: its pipeline, root signature, constants,
+/// views, descriptor heaps, targets or input layout are state of the list, and
+/// the barrier that precedes the draw it belongs to may as well be recorded
+/// after them, in front of the draw. Off, every use of the list records what
+/// is held first, as it always did.
+pub(crate) fn batching() -> bool {
+    #[cfg(test)]
+    if let Some(on) = BATCH_TEST.with(std::cell::Cell::get) {
+        return on;
+    }
+    if let Some(on) = crate::ab::pick("VICTORY_BARRIERS_BATCH") {
+        return on;
+    }
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("VICTORY_BARRIERS_BATCH").is_some_and(|v| v == "1"))
 }
 
 /// Whether a global UAV barrier nothing wrote before is left out
@@ -121,6 +163,8 @@ thread_local! {
     static FOLD_TEST: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
     /// [`quiet_waits`]'s answer while a test says so (`None`: the environment's).
     static QUIET_TEST: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+    /// [`batching`]'s answer while a test says so (`None`: the environment's).
+    static BATCH_TEST: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
 
 /// Barriers held. Their resources are borrowed: the list's states hold the
@@ -254,6 +298,42 @@ impl Rec {
         true
     }
 
+    /// The list, for a command that sets state alone — a pipeline, a root
+    /// signature, its constants and views, descriptor heaps, targets, the
+    /// input layout, a viewport or a scissor. Such a command touches no
+    /// resource, so with `VICTORY_BARRIERS_BATCH` what is held is not
+    /// recorded for it; without, this is [`Rec::deref`] and what is held goes
+    /// first, as every use of the list did before the flag.
+    pub(crate) fn state(&self) -> &ID3D12GraphicsCommandList {
+        if batching() {
+            &self.list
+        } else {
+            std::ops::Deref::deref(self)
+        }
+    }
+
+    /// The list as `ID3D12GraphicsCommandList6`, for the `DispatchMesh` a
+    /// mesh draw runs on it: as [`Rec::state`], what is held stays held when
+    /// batches are on, and the caller records it with [`Rec::flush_held`]
+    /// before the dispatch.
+    pub(crate) fn six(&self) -> windows::core::Result<ID3D12GraphicsCommandList6> {
+        use windows::core::Interface;
+        if batching() {
+            self.list.cast()
+        } else {
+            std::ops::Deref::deref(self).cast()
+        }
+    }
+
+    /// Records what is held now: for a command that works and reaches the
+    /// list through another interface than this one (`DispatchMesh`). A no-op
+    /// when nothing is held.
+    pub(crate) fn flush_held(&self) {
+        if self.any.load(Relaxed) {
+            self.flush();
+        }
+    }
+
     /// A command whose shaders may store to memory was recorded: the next
     /// global UAV barrier has something to order. (With
     /// `VICTORY_BARRIER_SKIP` off nothing reads the flag, and nothing is
@@ -343,33 +423,11 @@ impl Rec {
         let mut held = self.held.lock().unwrap_or_else(|e| e.into_inner());
         // A resource whose state changes again: what is held goes first, so
         // that no call holds two changes of one resource.
-        if barriers
-            .iter()
-            .filter_map(named)
-            .any(|r| held.0.iter().filter_map(named).any(|h| h == r))
-        {
+        if repeats(&held.0, barriers) {
             // SAFETY: as in `flush`.
             self.emit(&mut held);
         }
-        for b in barriers {
-            if let Some(uav) = uav_resource(b) {
-                // A global UAV barrier already held makes any later one
-                // redundant: nothing ran between them.
-                if held.0.iter().any(|h| uav_resource(h) == Some(0)) {
-                    continue;
-                }
-                if uav == 0 {
-                    // A global one supersedes the narrower ones held: no
-                    // command ran between them either.
-                    held.0.retain(|h| uav_resource(h).is_none());
-                } else if held.0.iter().any(|h| uav_resource(h) == Some(uav)) {
-                    continue;
-                }
-            }
-            // SAFETY: a plain copy of the description; nothing is released
-            // through it (its pointers are borrowed, `ManuallyDrop`).
-            held.0.push(unsafe { std::ptr::read(b) });
-        }
+        hold(&mut held.0, barriers);
         if !held.0.is_empty() {
             self.any.store(true, Relaxed);
         }
@@ -442,6 +500,37 @@ impl Rec {
         STATS[3].fetch_add(held.0.len() as u64, Relaxed);
         STATS[1].fetch_add(1, Relaxed);
         held.0.clear();
+    }
+}
+
+/// Whether a resource of `next` changes state again while its own barrier is
+/// held: what is held then goes first, so that no call carries two changes of
+/// one resource ([`Rec::barriers`]).
+fn repeats(held: &[D3D12_RESOURCE_BARRIER], next: &[D3D12_RESOURCE_BARRIER]) -> bool {
+    next.iter()
+        .filter_map(named)
+        .any(|r| held.iter().filter_map(named).any(|h| h == r))
+}
+
+/// Adds `next` to what is held, in the order they were asked for: a global
+/// UAV wait makes the narrower ones held needless, and one already held makes
+/// a later one needless (no command ran between them); a transition or an
+/// aliasing always stays.
+fn hold(held: &mut Vec<D3D12_RESOURCE_BARRIER>, next: &[D3D12_RESOURCE_BARRIER]) {
+    for b in next {
+        if let Some(uav) = uav_resource(b) {
+            if held.iter().any(|h| uav_resource(h) == Some(0)) {
+                continue;
+            }
+            if uav == 0 {
+                held.retain(|h| uav_resource(h).is_none());
+            } else if held.iter().any(|h| uav_resource(h) == Some(uav)) {
+                continue;
+            }
+        }
+        // SAFETY: a plain copy of the description; nothing is released
+        // through it (its pointers are borrowed, `ManuallyDrop`).
+        held.push(unsafe { std::ptr::read(b) });
     }
 }
 
@@ -690,6 +779,120 @@ mod tests {
         assert!(wait_needed(&waits), "a recording's first full wait is kept");
         waits.waited();
         waits
+    }
+
+    /// [`batching`] as this thread sees it, put back on drop.
+    struct Batch(Option<bool>);
+
+    impl Batch {
+        fn set(on: bool) -> Self {
+            let was = BATCH_TEST.with(std::cell::Cell::get);
+            BATCH_TEST.with(|b| b.set(Some(on)));
+            Self(was)
+        }
+    }
+
+    impl Drop for Batch {
+        fn drop(&mut self) {
+            BATCH_TEST.with(|b| b.set(self.0));
+        }
+    }
+
+    /// What each barrier names as the hold sees it: a transition's resource,
+    /// `None` for a UAV barrier (`super::named`, not this module's).
+    fn changed(barriers: &[D3D12_RESOURCE_BARRIER]) -> Vec<Option<usize>> {
+        barriers.iter().map(super::named).collect()
+    }
+
+    /// A batch holds what it is asked for, in the order it was asked for, and
+    /// a resource whose state changes again starts a new call.
+    #[test]
+    fn a_batch_holds_its_barriers_in_order() {
+        let mut held = Vec::new();
+        hold(&mut held, &[transition(0x1000)]);
+        hold(&mut held, &[transition(0x2000), uav(0x3000), transition(0x4000)]);
+        assert_eq!(
+            changed(&held),
+            [Some(0x1000), Some(0x2000), None, Some(0x4000)],
+            "each stays where it was asked for"
+        );
+        assert!(!repeats(&held, &[transition(0x5000)]));
+        assert!(repeats(&held, &[transition(0x2000)]), "no call carries two changes of one resource");
+        assert!(!repeats(&held, &[uav(0x2000)]), "a wait does not change a state");
+    }
+
+    /// With batches on, two transitions asked for a draw, a state setter
+    /// between them, go in one call, at the command that works; a state
+    /// setter records nothing.
+    #[test]
+    fn a_batch_records_one_call_at_the_work() {
+        let Some(host) = crate::host::host() else {
+            return;
+        };
+        let _batch = Batch::set(true);
+        assert!(batching() && on(), "the batch holds and the join is on");
+        // SAFETY: objects of the test's own, on one list that is never
+        // submitted; the buffers live until the test ends.
+        let (rec, a, b) = unsafe {
+            let allocator: ID3D12CommandAllocator =
+                host.device.CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT).unwrap();
+            let list: ID3D12GraphicsCommandList = host
+                .device
+                .CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, &allocator, None)
+                .unwrap();
+            let buffer = || -> ID3D12Resource {
+                let mut res: Option<ID3D12Resource> = None;
+                host.device
+                    .CreateCommittedResource(
+                        &D3D12_HEAP_PROPERTIES {
+                            Type: D3D12_HEAP_TYPE_DEFAULT,
+                            ..Default::default()
+                        },
+                        D3D12_HEAP_FLAG_NONE,
+                        &D3D12_RESOURCE_DESC {
+                            Dimension: D3D12_RESOURCE_DIMENSION_BUFFER,
+                            Width: 256,
+                            Height: 1,
+                            DepthOrArraySize: 1,
+                            MipLevels: 1,
+                            SampleDesc: windows::Win32::Graphics::Dxgi::Common::DXGI_SAMPLE_DESC {
+                                Count: 1,
+                                Quality: 0,
+                            },
+                            Layout: D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
+                            ..Default::default()
+                        },
+                        D3D12_RESOURCE_STATE_COMMON,
+                        None,
+                        &mut res,
+                    )
+                    .unwrap();
+                res.unwrap()
+            };
+            (Rec::new(list), buffer(), buffer())
+        };
+        let moved = |r: &ID3D12Resource| {
+            crate::host::transition(
+                r,
+                D3D12_RESOURCE_STATE_COMMON,
+                D3D12_RESOURCE_STATE_COPY_SOURCE,
+            )
+        };
+        let calls = STATS[1].load(Relaxed);
+        let made = STATS[3].load(Relaxed);
+        // SAFETY: an open list and two resources of the test's.
+        unsafe {
+            rec.barriers(&[moved(&a)]);
+            rec.barriers(&[moved(&b)]);
+        }
+        assert_eq!(STATS[1].load(Relaxed) - calls, 0, "two transitions, held, no call yet");
+        // A command that sets state alone: what is held stays held.
+        let _ = rec.state();
+        assert_eq!(STATS[1].load(Relaxed) - calls, 0, "a state setter records nothing");
+        // SAFETY: a command that works, through `Rec`'s `Deref`.
+        unsafe { rec.CopyBufferRegion(&b, 0, &a, 0, 16) };
+        assert_eq!(STATS[1].load(Relaxed) - calls, 1, "one call for both");
+        assert_eq!(STATS[3].load(Relaxed) - made, 2, "and both barriers in it");
     }
 
     /// Nothing that writes since the last full wait: the call's UAV barriers

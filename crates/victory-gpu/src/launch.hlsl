@@ -5,9 +5,14 @@
 // way, and launches the mesh groups. Nothing runs between the draws: no
 // pass of ours, no wait for every earlier shader write.
 //
+// A run of records of one pipeline and one draw state may be launched by one
+// `DispatchMesh(K, 1, 1)` (`VICTORY_MESH_BATCH=1`, off by default): group
+// `g` launches the record at `g * step` bytes past the one bound, and the
+// three words of that record name its groups. A batch of one (every launch
+// without the switch) is the same dispatch as before.
+//
 // Compiled with the Windows SDK's dxc (signed by its dxil.dll) and kept as
-// bytes in `launch_code.rs`, which says how; a test in `pipeline::host`
-// runs those bytes on the card and checks they do what this source says.
+// bytes in `launch_code.rs`, which says how.
 //
 // Off by default here (`VICTORY_MESH_LAUNCH=1` on): the translation is
 // byte for byte the one without this stage until the title is measured.
@@ -21,11 +26,15 @@ groupshared Payload payload;
 
 // `direct`: the group count of a mesh dispatch the CPU knows (the title's
 // DispatchMesh), or 0xffffffff for a record the card reads at `record`.
+// `count` and `step`: the records this dispatch launches (one a group): the
+// record of group `g` begins `g * step` bytes after the one `record` names.
 cbuffer Launch : register(b0, space9) {
     uint direct;
+    uint count;
+    uint step;
 };
 // The record: three words, x, y, z (the console's mesh dispatches are
-// one-dimensional).
+// one-dimensional), the next `count - 1` records `step` bytes apart.
 ByteAddressBuffer record : register(t0, space9);
 // The list's work so far in its first word; the largest group count a
 // record asked for and the groups asked in all in the next two (read back
@@ -36,13 +45,13 @@ static const uint BUDGET = 1u << 27;
 static const uint DIRECT_NONE = 0xffffffffu;
 
 [numthreads(1, 1, 1)]
-void main() {
+void main(uint3 group : SV_GroupID) {
     uint3 g = uint3(0, 0, 0);
     if (direct != DIRECT_NONE) {
         // Known on the CPU, as before: no budget, the host's limit only.
         g = uint3(min(direct, 65535u), 1u, 1u);
     } else {
-        uint3 asked = record.Load3(0);
+        uint3 asked = record.Load3(group.x * step);
         // A record over the most a dispatch runs is a slot the title has not
         // filled (it leaves all ones there): it runs no groups at all, as
         // the clamp of `indirect.rs` leaves it (65,535 groups of meshlets

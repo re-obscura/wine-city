@@ -23,10 +23,33 @@ use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use victory_shader::ShaderError;
 use victory_shader::emit;
 
+/// One line of the `--loops` report.
+#[derive(Debug, Clone)]
+struct LoopRow {
+    name: String,
+    hash: String,
+    stage: String,
+    loops: u64,
+    static_loads: u64,
+    table_slots: u64,
+    named_entries: u64,
+}
+
 fn main() {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.is_empty() || args.len() > 3 {
-        eprintln!("usage: corpus <known-shaders.bin> [hashes.txt] [known-pipelines.bin]");
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    let loops = args.iter().any(|a| a == "--loops");
+    if loops {
+        args.retain(|a| a != "--loops");
+        // Census counts only modules written while it is on; set before any
+        // translation (it is read once per process).
+        unsafe { std::env::set_var("VICTORY_SHADER_CENSUS", "1") };
+    }
+    if args.is_empty() || args.len() > if loops { 4 } else { 3 } {
+        if loops {
+            eprintln!("usage: corpus --loops <known-shaders.bin> [hashes.txt] [known-pipelines.bin] [names.txt]");
+        } else {
+            eprintln!("usage: corpus <known-shaders.bin> [hashes.txt] [known-pipelines.bin]");
+        }
         std::process::exit(2);
     }
     let bytes = std::fs::read(&args[0]).unwrap_or_else(|e| panic!("{}: {e}", args[0]));
@@ -36,6 +59,17 @@ fn main() {
             .lines()
             .map(|line| line.trim().to_ascii_lowercase())
             .filter(|line| !line.is_empty())
+            .collect()
+    });
+    // `--loops` only: an optional `hash name` list, to label the rows.
+    let names: HashMap<String, String> = args.get(3).map_or_else(HashMap::new, |path| {
+        std::fs::read_to_string(path)
+            .unwrap_or_else(|e| panic!("{path}: {e}"))
+            .lines()
+            .filter_map(|line| {
+                let mut w = line.split_whitespace();
+                Some((w.next()?.to_ascii_lowercase(), w.next()?.to_string()))
+            })
             .collect()
     });
     let mut programs: Vec<(String, &[u8])> = Vec::new();
@@ -64,6 +98,13 @@ fn main() {
     let errors = Mutex::new(Vec::<(String, String)>::new());
     // Each program's constant table, by the first 8 bytes of its hash.
     let tables = std::sync::Arc::new(Mutex::new(HashMap::<[u8; 8], u64>::new()));
+    // `--loops` only: the per-program notes and one row per translated program.
+    let notes = std::sync::Arc::new(Mutex::new(HashMap::<[u8; 8], emit::ProgramNote>::new()));
+    let rows = std::sync::Arc::new(Mutex::new(Vec::<LoopRow>::new()));
+    let loop_kind = emit::census::KINDS
+        .iter()
+        .position(|k| *k == "loop_counter")
+        .expect("a kind");
     let began = std::time::Instant::now();
     std::thread::scope(|s| {
         for _ in 0..jobs.min(programs.len()).max(1) {
@@ -73,14 +114,37 @@ fn main() {
                 emit::note_code_tables(move |bytes| {
                     into.lock().unwrap().insert(*for_note.lock().unwrap(), bytes);
                 });
+                if loops {
+                    let (for_note, into) = (mine.clone(), notes.clone());
+                    emit::note_program(move |note| {
+                        into.lock().unwrap().insert(*for_note.lock().unwrap(), note);
+                    });
+                }
                 while let Some((hash, container)) = programs.get(next.fetch_add(1, Relaxed)) {
-                    {
-                        let mut mine = mine.lock().unwrap();
-                        for (i, b) in mine.iter_mut().enumerate() {
-                            *b = u8::from_str_radix(&hash[i * 2..i * 2 + 2], 16).unwrap_or(0);
+                    let key: [u8; 8] = std::array::from_fn(|i| {
+                        u8::from_str_radix(&hash[i * 2..i * 2 + 2], 16).unwrap_or(0)
+                    });
+                    *mine.lock().unwrap() = key;
+                    let translated = emit::translate(container);
+                    if loops {
+                        if let Ok(shader) = &translated {
+                            let counts = emit::census::take(&shader.dxil)
+                                .map(|c| c.counts)
+                                .unwrap_or_default();
+                            let note = notes.lock().unwrap().get(&key).copied().unwrap_or_default();
+                            let named = tables.lock().unwrap().get(&key).copied().unwrap_or(0);
+                            rows.lock().unwrap().push(LoopRow {
+                                name: names.get(hash).cloned().unwrap_or_default(),
+                                hash: hash.clone(),
+                                stage: format!("{:?}", shader.stage).to_ascii_lowercase(),
+                                loops: u64::from(counts[loop_kind]),
+                                static_loads: note.fixed_loads,
+                                table_slots: note.slots,
+                                named_entries: named,
+                            });
                         }
                     }
-                    if let Err(e) = emit::translate(container) {
+                    if let Err(e) = translated {
                         errors.lock().unwrap().push((hash.clone(), kind(&e)));
                     }
                 }
@@ -125,8 +189,8 @@ fn main() {
         c[5], c[6], c[7], c[19], c[20]
     );
     println!(
-        "  loads: {} taken as a root SRV, {} left to the descriptor, {} of a table's constant buffer through its descriptor ({} marked)",
-        l[0], l[1], l[2], l[3]
+        "  loads: {} taken as a root SRV, {} left to the descriptor ({} for the root signature's 64-dword budget), {} of a table's constant buffer through its descriptor ({} marked)",
+        l[0], l[1], l[4], l[2], l[3]
     );
     println!(
         "  constant tables of the programs' own: {} programs, {} MiB in all, the largest {} KiB ({} read from the root SRV)",
@@ -206,6 +270,27 @@ fn main() {
         }
         for (hash, kind) in errors.iter().take(8) {
             println!("           {hash}  {kind}");
+        }
+    }
+
+    if loops {
+        let mut rows = std::sync::Arc::try_unwrap(rows).unwrap().into_inner().unwrap();
+        rows.sort_by(|a, b| {
+            b.loops
+                .cmp(&a.loops)
+                .then(b.static_loads.cmp(&a.static_loads))
+                .then(a.hash.cmp(&b.hash))
+        });
+        println!("\n--loops: {} programs (loops = loop_counter instructions)", rows.len());
+        println!(
+            "  {:24} {:16} {:5} {:>6} {:>12} {:>11} {:>13}",
+            "program", "hash", "stage", "loops", "static_loads", "table_slots", "named_entries"
+        );
+        for r in &rows {
+            println!(
+                "  {:24} {:16} {:5} {:6} {:12} {:11} {:13}",
+                r.name, r.hash, r.stage, r.loops, r.static_loads, r.table_slots, r.named_entries
+            );
         }
     }
 }

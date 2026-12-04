@@ -9,7 +9,7 @@ use std::ffi::{CStr, CString};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, Ordering};
 
-use victory_shader::emit::{ROOT_CBV_SPACE, SAMPLER_SPACE, USER_DATA_SPACE};
+use victory_shader::emit::{ROOT_CBV_SPACE, ROOT_SIGNATURE_DWORDS, SAMPLER_SPACE, USER_DATA_SPACE};
 use windows::Win32::Graphics::Direct3D::ID3DBlob;
 use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
@@ -356,6 +356,31 @@ pub(crate) fn bounded_root_srvs() -> bool {
     *ON.get_or_init(|| std::env::var_os("VICTORY_ROOT_SRV_DIRECT").is_none())
 }
 
+/// What a mesh pipeline does with a translation's payload, given the stage's
+/// mode and whether the translation declares the batch's payload
+/// (`HostShader::batch_payload`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Payload {
+    /// Make the pipeline with the amplification stage in front of it.
+    Staged,
+    /// Refuse the pipeline: the stage would write a payload the translation
+    /// does not expect (a batch over a 4-byte translation, or a batch
+    /// translation with no writer).
+    Refused,
+}
+
+/// The stage's payload (256 bytes in a batch, 4 without) and the
+/// translation's must agree. Single path: no batch and no batch payload —
+/// the stage writes the 4 bytes the shader declares. A mismatch is refused,
+/// never repaired by leaving the stage out over a payload the shader reads.
+pub(crate) fn stage_for_payload(batch: bool, batch_payload: bool) -> Payload {
+    if batch == batch_payload {
+        Payload::Staged
+    } else {
+        Payload::Refused
+    }
+}
+
 /// One stage of a host pipeline and where its bindings go.
 pub(crate) struct Stage {
     pub(crate) shader: Arc<Shader>,
@@ -521,8 +546,9 @@ pub(crate) struct HostPipeline {
 /// the stage for the indirect calls the stage does not launch (a count
 /// buffer, more than one record), made the first time one comes.
 pub(crate) struct Launch {
-    /// The direct group count, the record, the budget.
-    pub(crate) roots: [u32; 3],
+    /// The direct group count, the record, the blocks (with a batch), the
+    /// budget.
+    pub(crate) roots: [u32; 4],
     plain: std::sync::OnceLock<Option<ID3D12PipelineState>>,
     recipe: Recipe,
 }
@@ -741,6 +767,7 @@ impl HostPipeline {
                     let ours = promoted || if uav {
                         slot == victory_shader::emit::SLOT_FAULTS
                             || slot == victory_shader::emit::SLOT_MEET
+                            || slot == victory_shader::emit::SLOT_LOOPS
                     } else {
                         slot == victory_shader::emit::SLOT_STRIDES
                             || slot == victory_shader::emit::SLOT_TABLE_STRIDES
@@ -859,13 +886,53 @@ impl HostPipeline {
             skip_counted(&counted);
             skip
         };
-        // A mesh pipeline's amplification stage (`crate::launch`): its three
-        // parameters after the translated stages' (five root words).
-        let mut launch_roots = (mesh.is_some() && crate::launch::on()).then(|| {
+        // A mesh pipeline's amplification stage (`crate::launch`): its
+        // parameters after the translated stages' (five root words; six with
+        // a batch's blocks). The stage and the translated mesh shader must
+        // agree on the payload: a batch's shader reads its user data there,
+        // and the stage is the only writer of it (a translation from a cache
+        // keyed without the switch would read `b0` instead).
+        // Whether the translated mesh shader declares and reads the batch's
+        // payload (`HostShader::batch_payload`, recorded by the translator
+        // when it emitted `getMeshPayload`). A byte scan of the DXIL cannot
+        // tell: LLVM keeps no such string, so it found 0 of 844 and 0 of 688
+        // real mesh shaders. The stage is the only writer of the payload, so
+        // a pipeline whose shader reads it cannot exist without the stage;
+        // and a batch must refuse a 4-byte translation rather than let the
+        // 256-byte stage overwrite its payload.
+        let mesh_payload = mesh.is_some()
+            && bound.first().is_some_and(|s| {
+                s.shader
+                    .translated()
+                    .is_some_and(|t| t.host.batch_payload)
+            });
+        let mut launch_roots = None;
+        if mesh.is_some() && crate::launch::on() {
+            if stage_for_payload(crate::launch::batch(), mesh_payload) == Payload::Refused {
+                if crate::launch::batch() {
+                    tracing::warn!(
+                        ?shaders,
+                        "a mesh shader translated without the batch's payload is refused: the stage writes 256 \
+                         bytes, and this translation declares the single path's payload (a stale shader cache entry)"
+                    );
+                } else {
+                    tracing::warn!(
+                        ?shaders,
+                        "a mesh shader translated for a batch is refused: nothing writes its payload without the stage"
+                    );
+                }
+                return None;
+            }
             let first = params.len() as u32;
-            params.extend(crate::launch::params());
-            [first, first + 1, first + 2]
-        });
+            let added = crate::launch::params();
+            let many = added.len() as u32;
+            params.extend(added);
+            launch_roots = Some(if many == 4 {
+                [first, first + 1, first + 2, first + 3]
+            } else {
+                [first, first + 1, first + 2, first + 2]
+            });
+        }
         let made = match root_signature(&host.device, &params, &samplers, compute.is_some()) {
             Err(e) if let Some([first, ..]) = launch_roots => {
                 tracing::warn!(error = %e, ?shaders, "host root signature refused with the launch stage's parameters: made without");
@@ -875,6 +942,21 @@ impl HostPipeline {
             }
             made => made,
         };
+        // Promotion refuses itself by this budget (`victory_shader::emit`),
+        // so a graphics or compute pipeline built from translated shaders is
+        // under it; the launch stage above is the one addition that can pass
+        // it, and is dropped on failure by the fallback. Name the sum when it
+        // still does not fit: a driver refusal here would drop the whole
+        // pipeline (all of its draws) with no word on which parameter did it.
+        let dwords = params_dwords(&params);
+        if dwords > ROOT_SIGNATURE_DWORDS {
+            tracing::warn!(
+                dwords,
+                budget = ROOT_SIGNATURE_DWORDS,
+                ?shaders,
+                "host root signature over the 64-dword budget: the driver will refuse the pipeline"
+            );
+        }
         let (root, root_blob) = match made {
             Ok(root) => root,
             Err(e) => {
@@ -959,12 +1041,23 @@ impl HostPipeline {
             // subobject of `crate::launch`, absent from the pipeline without
             // it.
             let mesh_state = MeshState::of(g);
+            // The payload a launched stream declares is part of its name: a
+            // batch's 256 bytes and the single stage's 4 change what the
+            // shader reads, and a name without it reused a stream stored for
+            // the other form (the same DXIL when the program does not read
+            // the payload).
+            let payload_bytes = victory_shader::emit::mesh_payload_bytes().to_le_bytes();
             let make = |launched: bool| {
                 if launched {
                     let name = super::library::name(
                         "mesh launched",
                         &root_blob,
-                        &[&code_bytes(&code(0)), &code_bytes(&code(1)), crate::launch::bytes()],
+                        &[
+                            &code_bytes(&code(0)),
+                            &code_bytes(&code(1)),
+                            crate::launch::bytes(),
+                            &payload_bytes,
+                        ],
                         &state,
                     );
                     mesh_pipeline_launched(
@@ -1024,6 +1117,13 @@ impl HostPipeline {
                             "host mesh pipeline refused with the launch stage: made without"
                         );
                         host.log_messages();
+                        if mesh_payload {
+                            tracing::warn!(
+                                ?shaders,
+                                "a mesh shader that reads the batch's payload cannot run without the stage: the pipeline is refused"
+                            );
+                            return None;
+                        }
                         match make(false) {
                             Ok(pso) => (pso, None),
                             Err(e) => {
@@ -1033,11 +1133,20 @@ impl HostPipeline {
                         }
                     }
                 },
-                None => match make(false) {
-                    Ok(pso) => (pso, None),
-                    Err(e) => {
-                        refused(e);
+                None => {
+                    if mesh_payload {
+                        tracing::warn!(
+                            ?shaders,
+                            "a mesh shader that reads the batch's payload without the stage is refused"
+                        );
                         return None;
+                    }
+                    match make(false) {
+                        Ok(pso) => (pso, None),
+                        Err(e) => {
+                            refused(e);
+                            return None;
+                        }
                     }
                 },
             };
@@ -1518,6 +1627,26 @@ fn bindless_heaps_supported() -> bool {
     })
 }
 
+/// The dwords these root parameters spend: 32-bit constants their count, a
+/// descriptor table one, a root descriptor two. [`ROOT_SIGNATURE_DWORDS`] is
+/// 64; the host signature is checked against it before it is serialised so an
+/// over-budget signature is named here rather than only by the driver.
+fn params_dwords(params: &[D3D12_ROOT_PARAMETER1]) -> u32 {
+    params
+        .iter()
+        .map(|p| {
+            if p.ParameterType == D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS {
+                // SAFETY: the union is read through the member its tag names.
+                unsafe { p.Anonymous.Constants.Num32BitValues }
+            } else if p.ParameterType == D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE {
+                1
+            } else {
+                2
+            }
+        })
+        .sum()
+}
+
 fn root_signature(
     device: &ID3D12Device,
     params: &[D3D12_ROOT_PARAMETER1],
@@ -1573,6 +1702,16 @@ fn root_signature(
 mod tests {
     use std::path::{Path, PathBuf};
     use std::sync::atomic::Ordering;
+
+    /// The batch's payload mode, forced for this thread while a shader is
+    /// translated (the emitter's switch is the same one the harness sets).
+    pub(super) fn set_payload_mode() {
+        victory_shader::emit::set_mesh_batch(true);
+    }
+
+    pub(super) fn clear_payload_mode() {
+        victory_shader::emit::set_mesh_batch(false);
+    }
 
     use super::*;
 
@@ -1690,6 +1829,429 @@ mod tests {
             super::super::library::LOADED.load(Ordering::Relaxed) > loaded,
             "the mesh pipeline was compiled again instead of loaded from the library"
         );
+    }
+
+    /// A mesh shader that counts the groups it runs in, for the launch
+    /// stage's batch test.
+    const MS_COUNTS: &str = "struct Payload { uint unused; };
+        RWByteAddressBuffer hits : register(u0, space0);
+        struct V { float4 p : SV_Position; };
+        [outputtopology(\"triangle\")] [numthreads(1, 1, 1)]
+        void main(in payload Payload p, out vertices V v[3], out indices uint3 t[1]) {
+            SetMeshOutputCounts(3, 1);
+            v[0].p = float4(0, 0, 0, 1);
+            v[1].p = float4(1, 0, 0, 1);
+            v[2].p = float4(0, 1, 0, 1);
+            t[0] = uint3(0, 1, 2);
+            uint was;
+            hits.InterlockedAdd(0, 1, was);
+        }";
+
+    /// The launch stage launches a run of records with one `DispatchMesh`
+    /// (`VICTORY_MESH_BATCH`): group `g` reads the record `g` steps past the
+    /// first, a record over 65,535 groups runs none, and a run of one is the
+    /// dispatch every launch without the switch makes. Runs on the card.
+    #[test]
+    fn the_launch_stage_launches_a_run_of_records() {
+        if crate::launch::batch() {
+            eprintln!("VICTORY_MESH_BATCH=1: the stage is the batch's here; skipped");
+            return;
+        }
+        let Some(host) = host() else {
+            return; // no host GPU here
+        };
+        if !host.mesh_shaders() {
+            eprintln!("no host mesh shader support; skipped");
+            return;
+        }
+        let Some(dxc) = dxc() else {
+            eprintln!("no PC dxc.exe; skipped");
+            return;
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let ms = compile(&dxc, dir.path(), MS_COUNTS, "ms_6_5");
+        let ps = compile(&dxc, dir.path(), PS, "ps_6_5");
+        // The mesh shader's counter (u0, space 0), then the stage's three
+        // parameters: the count, the record, the list's budget.
+        let uav = D3D12_ROOT_PARAMETER1 {
+            ParameterType: D3D12_ROOT_PARAMETER_TYPE_UAV,
+            Anonymous: D3D12_ROOT_PARAMETER1_0 {
+                Descriptor: D3D12_ROOT_DESCRIPTOR1 {
+                    ShaderRegister: 0,
+                    RegisterSpace: 0,
+                    Flags: D3D12_ROOT_DESCRIPTOR_FLAG_DATA_VOLATILE,
+                },
+            },
+            ShaderVisibility: D3D12_SHADER_VISIBILITY_ALL,
+        };
+        let mut params = vec![uav];
+        params.extend(crate::launch::params());
+        let (root, _blob) = root_signature(&host.device, &params, &[], false).unwrap();
+        let mut g = GraphicsState::default();
+        g.depth.DepthEnable = false.into();
+        g.targets.NumRenderTargets = 1;
+        g.targets.RTFormats[0] = DXGI_FORMAT_R8G8B8A8_UNORM;
+        let state = MeshState::of(&g);
+        let pso = mesh_pipeline_launched(
+            &host.device,
+            &root,
+            crate::launch::code(),
+            code(&ms),
+            code(&ps),
+            &state,
+            false,
+            "mesh launch batch test",
+        )
+        .expect("launched mesh PSO made");
+        let color = {
+            let heap = D3D12_HEAP_PROPERTIES {
+                Type: D3D12_HEAP_TYPE_DEFAULT,
+                ..Default::default()
+            };
+            let rd = D3D12_RESOURCE_DESC {
+                Dimension: D3D12_RESOURCE_DIMENSION_TEXTURE2D,
+                Width: 4,
+                Height: 4,
+                DepthOrArraySize: 1,
+                MipLevels: 1,
+                Format: DXGI_FORMAT_R8G8B8A8_UNORM,
+                SampleDesc: DXGI_SAMPLE_DESC {
+                    Count: 1,
+                    Quality: 0,
+                },
+                Layout: D3D12_TEXTURE_LAYOUT_UNKNOWN,
+                Flags: D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET,
+                ..Default::default()
+            };
+            let mut out: Option<ID3D12Resource> = None;
+            // SAFETY: a valid render-target description.
+            unsafe {
+                host.device
+                    .CreateCommittedResource(
+                        &heap,
+                        D3D12_HEAP_FLAG_NONE,
+                        &rd,
+                        D3D12_RESOURCE_STATE_RENDER_TARGET,
+                        None,
+                        &mut out,
+                    )
+                    .unwrap();
+            }
+            out.unwrap()
+        };
+        let (records, records_at) = host.shared_buffer(96).unwrap();
+        let (hits, hits_at) = host.shared_buffer(4).unwrap();
+        // Three records 32 bytes apart: one group, two groups, and a slot the
+        // title never filled (it asks more than a dispatch runs: the stage
+        // leaves it empty and charges nothing).
+        let words: [u32; 24] = {
+            let mut words = [0u32; 24];
+            words[0..3].copy_from_slice(&[1, 1, 1]);
+            words[8..11].copy_from_slice(&[2, 1, 1]);
+            words[16..19].copy_from_slice(&[65_536, 1, 1]);
+            words
+        };
+        // SAFETY: the mapped words of our own buffer, written before the card
+        // reads them; the counter is read after `execute` waits.
+        unsafe {
+            std::ptr::copy_nonoverlapping(words.as_ptr(), records_at.cast::<u32>(), words.len());
+        }
+        let address = |b: &ID3D12Resource| unsafe { b.GetGPUVirtualAddress() };
+        let counts = |count: u32| {
+            let list = host.new_list().unwrap();
+            let rtv = host.rtv(Some(&color), None);
+            let vp = D3D12_VIEWPORT {
+                TopLeftX: 0.0,
+                TopLeftY: 0.0,
+                Width: 4.0,
+                Height: 4.0,
+                MinDepth: 0.0,
+                MaxDepth: 1.0,
+            };
+            let rect = windows::Win32::Foundation::RECT {
+                left: 0,
+                top: 0,
+                right: 4,
+                bottom: 4,
+            };
+            // SAFETY: an open list, live resources and views; the record and
+            // the budget are live buffers the list keeps.
+            unsafe {
+                list.list.OMSetRenderTargets(1, Some(&rtv), false, None);
+                list.list.RSSetViewports(&[vp]);
+                list.list.RSSetScissorRects(&[rect]);
+                list.list.SetGraphicsRootSignature(&root);
+                list.list.SetPipelineState(&pso);
+                list.list.SetGraphicsRootUnorderedAccessView(0, address(&hits));
+                list.list.SetGraphicsRoot32BitConstants(
+                    1,
+                    3,
+                    [crate::launch::DIRECT_NONE, count, 32].as_ptr().cast(),
+                    0,
+                );
+                list.list.SetGraphicsRootShaderResourceView(2, address(&records));
+                list.list.SetGraphicsRootUnorderedAccessView(3, list.budget().unwrap());
+                let l6 = windows::core::Interface::cast::<ID3D12GraphicsCommandList6>(&*list.list).unwrap();
+                l6.DispatchMesh(count, 1, 1);
+            }
+            list.close();
+            host.execute(&[&list]);
+            // SAFETY: the card has run (`execute` waits) and writes this
+            // mapped buffer.
+            unsafe { hits_at.cast::<u32>().read_volatile() }
+        };
+        let zero = || unsafe {
+            for k in 0..4 {
+                hits_at.cast::<u32>().add(k).write_volatile(0);
+            }
+        };
+        zero();
+        assert_eq!(
+            counts(3),
+            3,
+            "one group of the first record and two of the second, none of the slot over 65,535"
+        );
+        zero();
+        assert_eq!(counts(1), 1, "a run of one is the dispatch every launch without the batch makes");
+    }
+
+    /// A mesh shader that reads its constants and its view from the payload,
+    /// one block a draw (`launch_batch.hlsl`), and the pixel shader for it.
+    const MS_BLOCKS: &str = r#"#define RS "RootFlags(0), SRV(t0), UAV(u0)"
+        struct Payload { uint d[64]; };
+        ByteAddressBuffer src : register(t0);
+        RWByteAddressBuffer outb : register(u0);
+        struct V { float4 p : SV_Position; };
+        [RootSignature(RS)] [outputtopology("triangle")] [numthreads(1, 1, 1)]
+        void main(in payload Payload pay, out vertices V v[3], out indices uint3 t[1]) {
+            SetMeshOutputCounts(3, 1);
+            v[0].p = float4(0, 0, 0, 1);
+            v[1].p = float4(1, 0, 0, 1);
+            v[2].p = float4(0, 1, 0, 1);
+            t[0] = uint3(0, 1, 2);
+            uint was;
+            // The draw's own out word (`pay.d[42]`), its own constant and its
+            // own view's word at its own byte offset (`pay.d[41]`).
+            outb.InterlockedAdd(pay.d[42] * 4, pay.d[0] + src.Load(pay.d[41]), was);
+        }"#;
+
+    /// A batch draws what the single launches draw: two records with
+    /// different group counts, different user data and different view
+    /// offsets, once as two `DispatchMesh(1)` (the record bound at its
+    /// address, as `launch.hlsl` does) and once as one `DispatchMesh(2)` (the
+    /// record at its block's offset), read back and compared byte for byte
+    /// (`VICTORY_MESH_BATCH`).
+    #[test]
+    fn a_batch_draws_what_the_single_launches_draw() {
+        if !crate::launch::batch() {
+            eprintln!("without VICTORY_MESH_BATCH=1 the stage has no blocks; skipped");
+            return;
+        }
+        let Some(host) = host() else {
+            return; // no host GPU here
+        };
+        if !host.mesh_shaders() {
+            eprintln!("no host mesh shader support; skipped");
+            return;
+        }
+        let Some(dxc) = dxc() else {
+            eprintln!("no PC dxc.exe; skipped");
+            return;
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let ms = compile(&dxc, dir.path(), MS_BLOCKS, "ms_6_5");
+        let ps = compile(&dxc, dir.path(), PS, "ps_6_5");
+        // The mesh shader's view and its out buffer, then the stage's four
+        // parameters (the constants, the record, the blocks, the budget).
+        let srv = D3D12_ROOT_PARAMETER1 {
+            ParameterType: D3D12_ROOT_PARAMETER_TYPE_SRV,
+            Anonymous: D3D12_ROOT_PARAMETER1_0 {
+                Descriptor: D3D12_ROOT_DESCRIPTOR1 {
+                    ShaderRegister: 0,
+                    RegisterSpace: 0,
+                    Flags: D3D12_ROOT_DESCRIPTOR_FLAG_NONE,
+                },
+            },
+            ShaderVisibility: D3D12_SHADER_VISIBILITY_MESH,
+        };
+        let uav = D3D12_ROOT_PARAMETER1 {
+            ParameterType: D3D12_ROOT_PARAMETER_TYPE_UAV,
+            Anonymous: D3D12_ROOT_PARAMETER1_0 {
+                Descriptor: D3D12_ROOT_DESCRIPTOR1 {
+                    ShaderRegister: 0,
+                    RegisterSpace: 0,
+                    Flags: D3D12_ROOT_DESCRIPTOR_FLAG_DATA_VOLATILE,
+                },
+            },
+            ShaderVisibility: D3D12_SHADER_VISIBILITY_MESH,
+        };
+        let mut params = vec![srv, uav];
+        let launch = crate::launch::params();
+        assert_eq!(launch.len(), 4, "the batch's four parameters");
+        params.extend(launch);
+        let roots = [2u32, 3, 4, 5];
+        let (root, _blob) = root_signature(&host.device, &params, &[], false).unwrap();
+        let mut g = GraphicsState::default();
+        g.depth.DepthEnable = false.into();
+        g.targets.NumRenderTargets = 1;
+        g.targets.RTFormats[0] = DXGI_FORMAT_R8G8B8A8_UNORM;
+        let state = MeshState::of(&g);
+        let pso = mesh_pipeline_launched(
+            &host.device,
+            &root,
+            crate::launch::code(),
+            code(&ms),
+            code(&ps),
+            &state,
+            false,
+            "mesh batch blocks test",
+        )
+        .expect("the launched mesh pipeline is made");
+        let color = {
+            let heap = D3D12_HEAP_PROPERTIES {
+                Type: D3D12_HEAP_TYPE_DEFAULT,
+                ..Default::default()
+            };
+            let rd = D3D12_RESOURCE_DESC {
+                Dimension: D3D12_RESOURCE_DIMENSION_TEXTURE2D,
+                Width: 4,
+                Height: 4,
+                DepthOrArraySize: 1,
+                MipLevels: 1,
+                Format: DXGI_FORMAT_R8G8B8A8_UNORM,
+                SampleDesc: DXGI_SAMPLE_DESC {
+                    Count: 1,
+                    Quality: 0,
+                },
+                Layout: D3D12_TEXTURE_LAYOUT_UNKNOWN,
+                Flags: D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET,
+                ..Default::default()
+            };
+            let mut out: Option<ID3D12Resource> = None;
+            // SAFETY: a valid render-target description.
+            unsafe {
+                host.device
+                    .CreateCommittedResource(
+                        &heap,
+                        D3D12_HEAP_FLAG_NONE,
+                        &rd,
+                        D3D12_RESOURCE_STATE_RENDER_TARGET,
+                        None,
+                        &mut out,
+                    )
+                    .unwrap();
+            }
+            out.unwrap()
+        };
+        // Two records 32 bytes apart: one group and two groups.
+        let (records, records_at) = host.shared_buffer(64).unwrap();
+        let record_words = [1u32, 1, 1, 0, 0, 0, 0, 0, 2, 1, 1];
+        // SAFETY: our own mapping, written before the card reads it.
+        unsafe {
+            std::ptr::copy_nonoverlapping(
+                record_words.as_ptr(),
+                records_at.cast::<u32>(),
+                record_words.len(),
+            );
+        }
+        // The whole "copy" the draws read through their one view: two words,
+        // one per draw's offset.
+        let (view, view_at) = host.shared_buffer(16).unwrap();
+        let view_words = [1u32, 2, 0, 0];
+        // SAFETY: our own mapping.
+        unsafe {
+            std::ptr::copy_nonoverlapping(view_words.as_ptr(), view_at.cast::<u32>(), view_words.len());
+        }
+        // Blocks: the single path's two (slots 0 and 1), the batch's two
+        // (slots 2 and 3), each with its own user data and view offset.
+        let slots = 4u64;
+        let (blocks, blocks_at) =
+            host.shared_buffer(slots * u64::from(crate::launch::BLOCK_BYTES)).unwrap();
+        let stride = crate::launch::BLOCK_BYTES as usize / 4;
+        let words = blocks_at.cast::<u32>();
+        // SAFETY: our own mapping; every block reads the record at its
+        // offset (all ones in the count word: not a count the CPU knows).
+        unsafe {
+            for (slot, constant, view_at, out_at) in [
+                (0, 10u32, 0u32, 0u32),
+                (1, 100, 4, 1),
+                (2, 10, 0, 0),
+                (3, 100, 4, 1),
+            ] {
+                words.add(slot * stride).write_volatile(constant);
+                words.add(slot * stride + 41).write_volatile(view_at);
+                words.add(slot * stride + 42).write_volatile(out_at);
+                words.add(slot * stride + crate::launch::BLOCK_RECORD as usize)
+                    .write_volatile(if slot < 2 { 0 } else { ((slot - 2) * 32) as u32 });
+                words.add(slot * stride + crate::launch::BLOCK_COUNT as usize)
+                    .write_volatile(crate::launch::DIRECT_NONE);
+            }
+        }
+        let (out, out_at) = host.shared_buffer(8).unwrap();
+        let run = |single: bool| -> [u32; 2] {
+            let list = host.new_list().unwrap();
+            let rtv = host.rtv(Some(&color), None);
+            let vp = D3D12_VIEWPORT {
+                TopLeftX: 0.0,
+                TopLeftY: 0.0,
+                Width: 4.0,
+                Height: 4.0,
+                MinDepth: 0.0,
+                MaxDepth: 1.0,
+            };
+            let rect = windows::Win32::Foundation::RECT {
+                left: 0,
+                top: 0,
+                right: 4,
+                bottom: 4,
+            };
+            // SAFETY: an open list, live resources and views; the buffers are
+            // live ones the list keeps.
+            unsafe {
+                std::ptr::copy_nonoverlapping([0u32, 0].as_ptr(), out_at.cast::<u32>(), 2);
+                list.list.OMSetRenderTargets(1, Some(&rtv), false, None);
+                list.list.RSSetViewports(&[vp]);
+                list.list.RSSetScissorRects(&[rect]);
+                list.list.SetGraphicsRootSignature(&root);
+                list.list.SetPipelineState(&pso);
+                list.list.SetGraphicsRootShaderResourceView(0, view.GetGPUVirtualAddress());
+                list.list.SetGraphicsRootUnorderedAccessView(1, out.GetGPUVirtualAddress());
+                let l6 = windows::core::Interface::cast::<ID3D12GraphicsCommandList6>(&*list.list).unwrap();
+                if single {
+                    // As `launch.hlsl`: the record bound at its address, read
+                    // at offset 0, one draw a dispatch.
+                    for (slot, at) in [(0u32, 0u64), (1, 32)] {
+                        let words = [1u32, crate::launch::BLOCK_BYTES, slot];
+                        list.list.SetGraphicsRoot32BitConstants(roots[0], 3, words.as_ptr().cast(), 0);
+                        list.list.SetGraphicsRootShaderResourceView(
+                            roots[1],
+                            records.GetGPUVirtualAddress() + at,
+                        );
+                        list.list.SetGraphicsRootShaderResourceView(roots[2], blocks.GetGPUVirtualAddress());
+                        list.list.SetGraphicsRootUnorderedAccessView(roots[3], list.budget().unwrap());
+                        l6.DispatchMesh(1, 1, 1);
+                    }
+                } else {
+                    // The batch: one dispatch, each group its own block, the
+                    // records read at their offsets of one bound buffer.
+                    let words = [2u32, crate::launch::BLOCK_BYTES, 2];
+                    list.list.SetGraphicsRoot32BitConstants(roots[0], 3, words.as_ptr().cast(), 0);
+                    list.list.SetGraphicsRootShaderResourceView(roots[1], records.GetGPUVirtualAddress());
+                    list.list.SetGraphicsRootShaderResourceView(roots[2], blocks.GetGPUVirtualAddress());
+                    list.list.SetGraphicsRootUnorderedAccessView(roots[3], list.budget().unwrap());
+                    l6.DispatchMesh(2, 1, 1);
+                }
+            }
+            list.close();
+            host.execute(&[&list]);
+            // SAFETY: `execute` waited; the buffer is our own mapping.
+            unsafe { [out_at.cast::<u32>().read_volatile(), out_at.cast::<u32>().add(1).read_volatile()] }
+        };
+        let single = run(true);
+        let batched = run(false);
+        // One group of 10 + view 1; two groups of 100 + view 2.
+        assert_eq!(single, [11, 204], "the single path's draws");
+        assert_eq!(batched, single, "the batch draws what the single launches draw");
     }
 
     fn targets(formats: &[DXGI_FORMAT]) -> D3D12_RT_FORMAT_ARRAY {
@@ -2065,5 +2627,48 @@ mod tests {
             element(DXGI_FORMAT_R32_FLOAT, D3D12_APPEND_ALIGNED_ELEMENT),
         ];
         let _ = offsets(&inputs);
+    }
+
+    /// The host root signature holds 64 dwords; one more is refused by
+    /// `D3D12SerializeVersionedRootSignature` and drops the whole pipeline.
+    /// A promoted table constant buffer is a root descriptor (two dwords)
+    /// beside the user data, so promotion must stop before the sum passes 64.
+    #[test]
+    fn the_root_signature_budget_stops_at_64_dwords() {
+        use victory_shader::emit::{ROOT_SIGNATURE_DWORDS, root_signature_dwords};
+        assert_eq!(ROOT_SIGNATURE_DWORDS, 64);
+        // 48 dwords of user data and eight root descriptors are exactly 64.
+        assert_eq!(root_signature_dwords(48, 8, 0), 64);
+        assert!(root_signature_dwords(48, 8, 0) <= ROOT_SIGNATURE_DWORDS);
+        // One promoted table constant buffer adds another root descriptor.
+        assert_eq!(root_signature_dwords(48, 8, 1), 66);
+        assert!(root_signature_dwords(48, 8, 1) > ROOT_SIGNATURE_DWORDS);
+        // The same boundary by roots alone, and by user data alone.
+        assert_eq!(root_signature_dwords(0, 32, 0), 64);
+        assert!(root_signature_dwords(0, 33, 0) > ROOT_SIGNATURE_DWORDS);
+        assert_eq!(root_signature_dwords(64, 0, 0), 64);
+        assert!(root_signature_dwords(65, 0, 0) > ROOT_SIGNATURE_DWORDS);
+        // The mesh pipeline's amplification stage is on the same signature:
+        // the translation must keep its room, or a batch loses every draw of
+        // a pipeline that fits without it.
+        use victory_shader::emit::{LAUNCH_STAGE_BATCH_DWORDS, LAUNCH_STAGE_DWORDS};
+        assert!(root_signature_dwords(48, 8, 0) + LAUNCH_STAGE_DWORDS > ROOT_SIGNATURE_DWORDS);
+        let batch = root_signature_dwords(48, 8, 0) + LAUNCH_STAGE_BATCH_DWORDS;
+        assert!(batch > ROOT_SIGNATURE_DWORDS);
+        assert!(
+            root_signature_dwords(24, 4, 0) + LAUNCH_STAGE_BATCH_DWORDS <= ROOT_SIGNATURE_DWORDS
+        );
+    }
+
+    /// The host's decision follows the translation's structural payload flag,
+    /// not a byte scan: a batch over a 4-byte (single-path) translation is
+    /// refused rather than overwritten with 256 bytes, and the single path
+    /// keeps its stage.
+    #[test]
+    fn the_stage_follows_the_translated_payload_flag() {
+        assert_eq!(stage_for_payload(false, false), Payload::Staged);
+        assert_eq!(stage_for_payload(true, true), Payload::Staged);
+        assert_eq!(stage_for_payload(true, false), Payload::Refused);
+        assert_eq!(stage_for_payload(false, true), Payload::Refused);
     }
 }

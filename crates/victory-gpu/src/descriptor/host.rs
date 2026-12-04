@@ -13,6 +13,11 @@ use windows::Win32::Graphics::Dxgi::Common::*;
 use super::{VIEW_TAG, View, view_at};
 use crate::host::host;
 
+/// A resource's interface pointer, as [`HostHeap::kept_raw`] holds it.
+fn raw_of(resource: &ID3D12Resource) -> usize {
+    windows::core::Interface::as_raw(resource) as usize
+}
+
 /// A set of a heap's slots, a bit for each: no lock (a pass that went through
 /// a set of 70,000 under its lock kept everyone who writes slots waiting for
 /// 5 ms of a frame, timeline thin-6).
@@ -164,14 +169,17 @@ pub(crate) struct HostHeap {
     /// waited for most (5.6 % of their time, profile waits-1: each descriptor
     /// made for a draw takes it, and lets go of what the slot held under it).
     kept: Box<[Mutex<Option<ID3D12Resource>>]>,
-    /// Lock-free mirror of each slot's raw COM pointer, letting a
-    /// single-owner dynamic slot (`index >= count`) skip `kept[i]`'s lock
-    /// when it is about to bind the same resource again. The invariant:
-    /// `kept[i]` is written by `replace_kept`/`replace_kept_ref` alone,
-    /// each of which stores the mirror under the same lock, so the mirror
-    /// never disagrees with the slot; and the resource the mirror names is
-    /// held by a strong reference in the slot, so its address is not used
-    /// again by another while it is there.
+    /// Lock-free mirror of each slot's raw COM pointer (0: nothing), letting
+    /// a slot skip `kept[i]`'s lock when it is about to bind the same
+    /// resource again: a draw's slot mostly gets what it holds already, and
+    /// the lock, a reference of the resource taken and one let go, are four
+    /// atomic writes to lines the recording threads share (0.2 of a core of
+    /// theirs while driving, wpr profile). The invariant: `kept[i]` is
+    /// written by `replace_kept`/`replace_kept_ref` alone, each of which
+    /// stores the mirror under the same lock, so the mirror never disagrees
+    /// with the slot; and the resource the mirror names is held by a strong
+    /// reference in the slot, so its address is not used again by another
+    /// while it is there.
     kept_raw: Box<[std::sync::atomic::AtomicUsize]>,
     /// Where the search for free dynamic slots starts, and which are taken
     /// (by lists not yet reset).
@@ -1468,6 +1476,16 @@ const UNCAPPED_VIEWS: u32 = 1 << 21;
 
 /// Where the raw twins of the title's slots start in a heap that has them
 /// ([`raw_twins`]): past every slot a title's heap and the dynamic ones take.
+///
+/// A tier 2 host caps one shader-visible heap at [`PORTABLE_VIEWS`], so its
+/// twins are off: shaders map slot `i` to `first | i` in the same descriptor
+/// table (`victory_shader`'s `raw_twin`), so `first` must be a power of two
+/// above every title and dynamic slot and the whole heap is `2 * first`; the
+/// title's ~1.2M slots alone make that 2^22. A second heap is not an index
+/// away from the first: a descriptor table is a range of one heap, and the
+/// translated shader reads twins through the same table handle. Hence a
+/// constant buffer in place on tier 2 can be read only through a root SRV
+/// (4-byte alignment), not a raw view.
 const RAW_TWINS: u32 = 1 << 21;
 
 /// Whether view heaps keep a raw twin of every buffer view of the title's
@@ -1513,6 +1531,13 @@ pub(crate) fn probe_view_limit() {
         let twins = raw_twins() && fits(2 * RAW_TWINS);
         if twins {
             victory_shader::emit::set_raw_views(RAW_TWINS);
+        } else if raw_twins() && victory_shader::emit::constants_raw() {
+            let need = 2 * RAW_TWINS;
+            tracing::warn!(
+                need,
+                portable = PORTABLE_VIEWS,
+                "no host view heap of {need} views on this tier: raw twins are off, so no constant buffer can be read in place (VICTORY_PORT_CBV counts these as 'no twin heap')"
+            );
         }
         // (The twins lie past the null slot.)
         let views = if twins {
@@ -2300,7 +2325,7 @@ impl HostHeap {
             return false;
         }
         let _made = self.made.lock(index);
-        self.made.get(index) == Some(key) && self.kept_in(index).is_some()
+        self.made.get(index) == Some(key) && !self.keeps(index, None)
     }
 
     /// Levels on demand (`crate::tiles`): makes again the host slots of the
@@ -3401,7 +3426,8 @@ impl HostHeap {
         self.replace_kept(index, None)
     }
 
-    /// Where the raw twin of slot `index` is made.
+    /// Where the raw twin of slot `index` is made (none when the heap has no
+    /// twins: [`raw_twins`] was off or its heap did not fit).
     fn twin(&self, index: u32) -> Option<D3D12_CPU_DESCRIPTOR_HANDLE> {
         (index < self.twins.len() as u32).then(|| staged(self.sampler, 1).unwrap_or_else(|| self.cpu(self.raw + index)))
     }
@@ -3456,10 +3482,11 @@ impl HostHeap {
         use windows::core::Interface;
         let slot = self.kept.get(index as usize)?;
         let mirror = self.kept_raw.get(index as usize)?;
-        let raw = resource.as_ref().map_or(0, |r| r.as_raw() as usize);
-        // A dynamic slot is one list's alone, so its mirror answers without
-        // the slot's lock: the same COM object is already kept.
-        if index >= self.count && mirror.load(Relaxed) == raw {
+        let raw = resource.as_ref().map_or(0, raw_of);
+        // The mirror answers without the slot's lock: the same COM object is
+        // already kept, and a held resource stays alive while the slot holds
+        // it, so its pointer cannot be another's while seen.
+        if mirror.load(Relaxed) == raw {
             return None;
         }
         let mut slot = slot.lock().unwrap_or_else(|e| e.into_inner());
@@ -3479,10 +3506,10 @@ impl HostHeap {
         use windows::core::Interface;
         let slot = self.kept.get(index as usize)?;
         let mirror = self.kept_raw.get(index as usize)?;
-        let raw = resource.map_or(0, |r| r.as_raw() as usize);
-        // As [`HostHeap::replace_kept`]: a dynamic slot's own list may skip
-        // its lock when the same COM object is already kept.
-        if index >= self.count && mirror.load(Relaxed) == raw {
+        let raw = resource.map_or(0, raw_of);
+        // As [`HostHeap::replace_kept`]: the mirror answers without the
+        // slot's lock when the same COM object is already kept.
+        if mirror.load(Relaxed) == raw {
             return None;
         }
         let mut slot = slot.lock().unwrap_or_else(|e| e.into_inner());
@@ -3493,6 +3520,15 @@ impl HostHeap {
         }
         mirror.store(raw, Relaxed);
         std::mem::replace(&mut *slot, resource.cloned())
+    }
+
+    /// Whether slot `index` holds `resource` already (or is no slot), seen
+    /// without its lock ([`HostHeap::kept_raw`]). A slot held, it stays
+    /// held until changed: its pointer is not another's while seen.
+    fn keeps(&self, index: u32, resource: Option<&ID3D12Resource>) -> bool {
+        self.kept_raw
+            .get(index as usize)
+            .is_none_or(|seen| seen.load(std::sync::atomic::Ordering::Relaxed) == resource.map_or(0, raw_of))
     }
 
     /// What slot `index` views.
@@ -3725,20 +3761,32 @@ impl HostHeap {
     /// (title memory in place) with nothing copied: its raw twin a raw view
     /// of those bytes, which translated shaders read; the slot itself a
     /// constant buffer view of them where that can be (on 256 bytes), else a
-    /// null one. Whether the twin was made (`false`: the caller copies the
-    /// bytes as before).
-    pub(crate) fn constant_raw_at(&self, index: u32, buffer: &ID3D12Resource, gpu: u64, size: u32) -> bool {
-        let Some(host) = host() else { return false };
-        let Some(twin) = self.twin(index) else { return false };
+    /// null one. `Err(why)`: no twin was made and the caller copies the bytes
+    /// as before (`why` names the single reason, so the frame line does not
+    /// call a missing twin heap "not on 16 bytes").
+    pub(crate) fn constant_raw_at(
+        &self,
+        index: u32,
+        buffer: &ID3D12Resource,
+        gpu: u64,
+        size: u32,
+    ) -> Result<(), crate::port_cbv::Why> {
+        use crate::port_cbv::Why;
+        // The checks that a twin cannot change come first, so the frame line
+        // still tells how many are really off 16 bytes when the twin heap is
+        // missing (a missing heap used to be counted as "not on 16 bytes").
         // SAFETY: a live buffer.
         let (base, width) = unsafe { (buffer.GetGPUVirtualAddress(), buffer.GetDesc().Width) };
-        let Some(offset) = gpu.checked_sub(base).filter(|&o| o < width && crate::port_cbv::raw_ok(o)) else {
-            return false;
-        };
+        let offset = crate::port_cbv::raw_offset(base, width, gpu)?;
         let bytes = u64::from(constant_bytes(size)).min(width - offset) & !3;
         if bytes == 0 {
-            return false;
+            return Err(Why::Size);
         }
+        let Some(host) = host() else { return Err(Why::NoTwins) };
+        if self.raw == 0 {
+            return Err(Why::NoTwins);
+        }
+        let Some(twin) = self.twin(index) else { return Err(Why::NoTwin) };
         let raw = D3D12_SHADER_RESOURCE_VIEW_DESC {
             Format: DXGI_FORMAT_R32_TYPELESS,
             ViewDimension: D3D12_SRV_DIMENSION_BUFFER,
@@ -3766,7 +3814,7 @@ impl HostHeap {
         }
         self.twin_made(index, true);
         self.keep_ref(index, Some(buffer));
-        true
+        Ok(())
     }
 
     /// Where a descriptor for slot `index` is made, then [`HostHeap::put`]:
@@ -4260,6 +4308,242 @@ pub(crate) fn buffer_extent(view: &View) -> Option<(u64, u64)> {
             u64::from(resource[4]) | u64::from(resource[5]) << 32,
         )),
         _ => None,
+    }
+}
+
+/// Whether root views, which have no size, are declared written as far as
+/// the title's own buffer descriptors reach instead of to the end of the
+/// host copy (`VICTORY_DECLARED_EXACT=1`; off by default).
+///
+/// A root view is an address: the shader may write on from it, and the
+/// title gives no length. The host copy's end is the title buffer's, and a
+/// root view of a heap is declared over every buffer in it (174 MB of a
+/// frame's compare, `design-flat` B.3). The title's descriptors of the
+/// buffers in that heap do carry an address and a size (`buffer_range`,
+/// `buffer_extent`), and they are read when a view is mirrored, so a root
+/// view can be taken to the end of the innermost buffer named at its
+/// address.
+pub(crate) fn declared_exact() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("VICTORY_DECLARED_EXACT").is_some_and(|v| v == "1"))
+}
+
+/// Whether a narrowed declaration also keeps the whole range it had
+/// (`VICTORY_DECLARED_VERIFY=1`; off by default): nothing can be lost, so a
+/// stress run tells by playing whether the narrowed ranges were right.
+pub(crate) fn declared_verify() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("VICTORY_DECLARED_VERIFY").is_some_and(|v| v == "1"))
+}
+
+/// How long a buffer's extent, and a view's range in it, are trusted, in
+/// frames: memory the title reuses for a bigger buffer must not be bounded
+/// by an old, smaller one. (Stale entries are not used, which only costs
+/// the exactness of the declaration: the whole copy is declared then.)
+const EXTENT_FRAMES: u64 = 600;
+const RANGE_FRAMES: u64 = 120;
+
+/// The title's buffer descriptors by address, for root views
+/// ([`declared_exact`]).
+#[derive(Default)]
+struct Extents {
+    buffers: std::collections::BTreeMap<u64, Extent>,
+    noted: u64,
+}
+
+#[derive(Default)]
+struct Extent {
+    /// The buffer's end, the farthest end seen at its address.
+    end: u64,
+    /// The frame it was last named in.
+    frame: u64,
+    /// View ranges seen in it (a view of a part): start, end, frame.
+    ranges: Vec<(u64, u64, u64)>,
+}
+
+impl Extents {
+    fn note(&mut self, base: u64, end: u64, range: Option<(u64, u64)>, frame: u64) {
+        if base == 0 || end <= base {
+            return;
+        }
+        let e = self.buffers.entry(base).or_default();
+        e.end = e.end.max(end);
+        e.frame = e.frame.max(frame);
+        if let Some((start, end)) = range
+            && start >= base
+            && end > start
+        {
+            match e.ranges.iter().position(|r| r.0 == start) {
+                Some(i) => {
+                    let r = &mut e.ranges[i];
+                    r.1 = r.1.max(end);
+                    r.2 = r.2.max(frame);
+                }
+                // A part beyond the eighth is passed over: the buffer's
+                // extent then bounds it.
+                None if e.ranges.len() < 8 => e.ranges.push((start, end, frame)),
+                None => {}
+            }
+        }
+        self.noted += 1;
+        if self.noted % 4096 == 0 {
+            self.buffers.retain(|_, e| frame <= e.frame + EXTENT_FRAMES);
+        }
+    }
+
+    /// Whether what would be noted is there already and fresh enough that
+    /// noting it again would change nothing this soon: the dispatches of a
+    /// frame name the same views thousands of times.
+    fn holds(&self, base: u64, end: u64, range: Option<(u64, u64)>, frame: u64) -> bool {
+        let Some(e) = self.buffers.get(&base) else {
+            return false;
+        };
+        if e.end < end || frame > e.frame + EXTENT_FRAMES {
+            return false;
+        }
+        match range {
+            None => true,
+            Some((start, end)) => e
+                .ranges
+                .iter()
+                .any(|&(from, to, seen)| from == start && to >= end && frame <= seen + RANGE_FRAMES / 2),
+        }
+    }
+
+    /// Bytes from `address` to the end of the innermost buffer named there,
+    /// cut at the nearest view range seen lately.
+    fn length(&self, address: u64, frame: u64) -> Option<u64> {
+        // The innermost buffer: the greatest start at or below the address.
+        // (A start above the address is another buffer.)
+        for (_, e) in self.buffers.range(..=address).rev().take(32) {
+            if address >= e.end || frame > e.frame + EXTENT_FRAMES {
+                continue;
+            }
+            let mut end = e.end;
+            for &(start, range_end, seen) in &e.ranges {
+                if start <= address && address < range_end && frame <= seen + RANGE_FRAMES {
+                    end = end.min(range_end);
+                }
+            }
+            return Some(end - address);
+        }
+        None
+    }
+}
+
+static EXTENTS: std::sync::RwLock<Option<Extents>> = std::sync::RwLock::new(None);
+
+/// Notes the buffer `view` names: its extent, and for an unordered buffer
+/// view its range too. Called when a view is made (`descriptor::record`) and
+/// when one is read through a table (`readable`).
+pub(crate) fn note_view(view: &View) {
+    if !declared_exact() {
+        return;
+    }
+    let Some((base, end)) = buffer_extent(view) else {
+        return;
+    };
+    let unordered = matches!(view, View::Unordered(..) | View::Placed(true, ..));
+    let range = unordered.then(|| buffer_range(view)).flatten();
+    let frame = crate::frame::current();
+    if EXTENTS.read().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|a| a.holds(base, end, range, frame)) {
+        return;
+    }
+    let mut all = EXTENTS.write().unwrap_or_else(|e| e.into_inner());
+    all.get_or_insert_with(Default::default).note(base, end, range, frame);
+}
+
+/// Notes the exact range a table's unordered buffer view was declared with:
+/// a root view at the same address is bounded by it while the range is fresh.
+pub(crate) fn note_range(address: u64, len: u64) {
+    if !declared_exact() || len == 0 {
+        return;
+    }
+    let frame = crate::frame::current();
+    let range = Some((address, address + len));
+    if EXTENTS
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .is_some_and(|a| a.holds(address, address + len, range, frame))
+    {
+        return;
+    }
+    let mut all = EXTENTS.write().unwrap_or_else(|e| e.into_inner());
+    all.get_or_insert_with(Default::default).note(address, address + len, range, frame);
+}
+
+/// [`Extents::length`] of the title's descriptors, if one names `address`.
+pub(crate) fn declared_length(address: u64) -> Option<u64> {
+    if !declared_exact() {
+        return None;
+    }
+    let frame = crate::frame::current();
+    let all = EXTENTS.read().unwrap_or_else(|e| e.into_inner());
+    all.as_ref()?.length(address, frame)
+}
+
+#[cfg(test)]
+mod declared_extents_tests {
+    use super::{EXTENT_FRAMES, Extents, RANGE_FRAMES, unordered_range};
+
+    const BASE: u64 = 0x1_0000;
+
+    #[test]
+    fn a_view_range_bounds_a_root_view_at_its_start() {
+        let mut e = Extents::default();
+        e.note(BASE, BASE + 0x4000, Some((BASE, BASE + 0x40)), 7);
+        // The declaration is the record's range, not the buffer's.
+        assert_eq!(e.length(BASE, 7), Some(0x40));
+    }
+
+    #[test]
+    fn a_root_view_with_no_record_is_left_whole() {
+        let e = Extents::default();
+        assert_eq!(e.length(BASE, 7), None);
+        // A buffer whose record names no range: to the buffer's end.
+        let mut e = Extents::default();
+        e.note(BASE, BASE + 0x4000, None, 7);
+        assert_eq!(e.length(BASE + 0x100, 7), Some(0x3f00));
+    }
+
+    #[test]
+    fn overlapping_ranges_cut_at_the_nearest_end() {
+        let mut e = Extents::default();
+        e.note(BASE, BASE + 0x5000, Some((BASE, BASE + 0x2000)), 7);
+        e.note(BASE, BASE + 0x5000, Some((BASE + 0x800, BASE + 0x3000)), 7);
+        // Inside both: the nearest end, and never past the buffer.
+        assert_eq!(e.length(BASE + 0x1900, 7), Some(0x700));
+        assert_eq!(e.length(BASE + 0x900, 7), Some(0x1700));
+        assert_eq!(e.length(BASE + 0x4000, 7), Some(0x1000));
+    }
+
+    #[test]
+    fn the_innermost_buffer_bounds_a_root_view() {
+        let mut e = Extents::default();
+        e.note(BASE, BASE + 0x1_0000, None, 7);
+        e.note(BASE + 0x4000, BASE + 0x5000, Some((BASE + 0x4000, BASE + 0x5000)), 7);
+        // A heap with a buffer in it: the buffer's end, not the heap's.
+        assert_eq!(e.length(BASE + 0x4100, 7), Some(0xf00));
+        assert_eq!(e.length(BASE + 0x100, 7), Some(0xff00));
+    }
+
+    #[test]
+    fn a_stale_record_is_not_used() {
+        let mut e = Extents::default();
+        e.note(BASE, BASE + 0x4000, Some((BASE, BASE + 0x40)), 7);
+        // The range is trusted for a while, the buffer for longer.
+        assert_eq!(e.length(BASE, 7 + RANGE_FRAMES + 1), Some(0x4000));
+        assert_eq!(e.length(BASE, 7 + EXTENT_FRAMES + 1), None);
+    }
+
+    #[test]
+    fn a_structured_range_is_elements_times_stride() {
+        // A console unordered buffer view: format, dimension, then the
+        // buffer's 64-bit first element, elements, stride, counter offset
+        // and flags (the host's 40-byte description).
+        let words = [0u32, 1, 2, 0, 5, 12, 0, 0, 0, 0];
+        assert_eq!(unordered_range(BASE, &words), Some((BASE + 2 * 12, 5 * 12)));
     }
 }
 
@@ -5195,7 +5479,12 @@ enum Kin {
     /// One of the same format and shape in another size: the same texture
     /// with more or fewer levels, as a title streams it.
     Sized,
-    /// A view of the same dimension, of another texture.
+    /// A view of the same dimension, of another texture, read the same way:
+    /// its format of the same family and the same component mapping, and
+    /// neither texture one that is drawn into (foxhound 8e6b4c2: any of the
+    /// same dimension stood in, so that with `VICTORY_KEEP_SHOWN=2` a slot
+    /// could go on showing a render target or a texture of another format:
+    /// wrong colours while the new one loaded).
     Other,
     /// A view no shader that reads the one can read.
     None,
@@ -5215,6 +5504,15 @@ impl Kin {
 
 /// [`Kin`] of the view `old`, which a slot shows, and `new`.
 fn kin(old: &View, new: &View) -> Kin {
+    /// The console's render-target and depth flags of a resource description
+    /// (`texture_layout` reads them as 1 and 2;
+    /// [`crate::resource::drawn_into`] of resource objects).
+    const TARGET: u32 = 0x3;
+    // (A view description's format is word 0, its component mapping word 2.)
+    let read_alike = |from: &[u32], to: &[u32]| {
+        crate::resource::family(crate::resource::pc_format(from[0])) == crate::resource::family(crate::resource::pc_format(to[0]))
+            && from[2] == to[2]
+    };
     if same_placed_texture(old, new) {
         return Kin::Same;
     }
@@ -5222,25 +5520,42 @@ fn kin(old: &View, new: &View) -> Kin {
         if a[0] == 1 || b[0] == 1 || from[1] != to[1] {
             return Kin::None;
         }
-        // (Width, 64 bits, height, depth and levels, format: words 4 to 8.)
+        // (Width, 64 bits, height, depth and levels, format: words 4 to 8;
+        // the flags word 12.)
         if a[0] == b[0] && a[2..13] == b[2..13] {
             return Kin::Moved;
         }
         let (wide, high) = ([a[4], b[4]].map(u64::from), [a[6], b[6]].map(u64::from));
-        return if from[0] == to[0] && a[0] == b[0] && wide[0] * high[1] == wide[1] * high[0] {
+        return if from[0] == to[0]
+            && a[0] == b[0]
+            && wide[0] * high[1] == wide[1] * high[0]
+            && (a[12] | b[12]) & TARGET == 0
+        {
             Kin::Sized
-        } else {
+        } else if read_alike(from, to) && (a[12] | b[12]) & TARGET == 0 {
             Kin::Other
+        } else {
+            Kin::None
         };
     }
-    let dimension = |view: &View| match view {
-        View::Placed(false, resource, desc) if resource[0] != 1 => desc[1],
-        View::Shader(r, Some(desc)) if crate::resource::buffer_bytes(*r as crate::object::This).is_none() => desc[1],
-        _ => 0,
+    // Dimension, the view's words, and whether its texture is drawn into.
+    let look = |view: &View| -> Option<(u32, [u32; 3], bool)> {
+        match view {
+            View::Placed(false, resource, desc) if resource[0] != 1 => {
+                Some((desc[1], [desc[0], desc[1], desc[2]], resource[12] & TARGET != 0))
+            }
+            View::Shader(r, Some(desc)) if crate::resource::buffer_bytes(*r as crate::object::This).is_none() => {
+                Some((desc[1], [desc[0], desc[1], desc[2]], crate::resource::drawn_into(*r as crate::object::This)))
+            }
+            _ => None,
+        }
     };
-    match (dimension(old), dimension(new)) {
-        (0, _) | (_, 0) => Kin::None,
-        (a, b) if a == b => Kin::Other,
+    match (look(old), look(new)) {
+        (Some((a, from, old_target)), Some((b, to, new_target)))
+            if a != 0 && a == b && read_alike(&from, &to) && !old_target && !new_target =>
+        {
+            Kin::Other
+        }
         _ => Kin::None,
     }
 }
@@ -5928,7 +6243,25 @@ mod tests {
         assert_eq!(kin(&old, &view(texture, 98, 4, 0x2000_0000)), Kin::Moved);
         assert_eq!(kin(&old, &view(twice, 98, 4, 0x2000_0000)), Kin::Sized);
         assert_eq!(kin(&old, &view(square, 98, 4, 0x2000_0000)), Kin::Other);
-        assert_eq!(kin(&old, &view(twice, 83, 4, 0x2000_0000)), Kin::Other);
+        // Another texture stands in only if it is read the same way: a format of the
+        // same family (the sRGB view of 98 is 99), the same mapping, and neither
+        // texture drawn into (a render or depth target).
+        assert_eq!(kin(&old, &view(square, 99, 4, 0x2000_0000)), Kin::Other);
+        assert_eq!(kin(&old, &view(twice, 83, 4, 0x2000_0000)), Kin::None);
+        let mut swizzled = view(square, 98, 4, 0x2000_0000);
+        if let View::Placed(_, _, desc) = &mut swizzled {
+            desc[2] = 0x1688;
+        }
+        assert_eq!(kin(&old, &swizzled), Kin::None);
+        let mut target = square;
+        target[12] = 0x1;
+        assert_eq!(kin(&old, &view(target, 98, 4, 0x2000_0000)), Kin::None);
+        let mut depth = square;
+        depth[12] = 0x2;
+        assert_eq!(kin(&old, &view(depth, 98, 4, 0x2000_0000)), Kin::None);
+        let mut drawn_into_both = texture;
+        drawn_into_both[12] = 0x3;
+        assert_eq!(kin(&old, &view(drawn_into_both, 98, 4, 0x2000_0000)), Kin::None);
         assert_eq!(kin(&old, &view(texture, 98, 9, 0x2000_0000)), Kin::None);
         assert_eq!(kin(&old, &view(buffer, 98, 1, 0x2000_0000)), Kin::None);
         for (kin, kept) in [(Kin::Same, [true; 3]), (Kin::Moved, [false, true, true]), (Kin::Sized, [false, true, true]), (Kin::Other, [false, false, true]), (Kin::None, [false; 3])] {

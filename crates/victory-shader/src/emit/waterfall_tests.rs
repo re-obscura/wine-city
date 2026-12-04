@@ -83,7 +83,9 @@ fn build(words: &[u32], buffers: bool) -> HostShader {
         root_cbvs: lowered.root_cbvs,
         root_srvs: lowered.root_srvs,
         table_cbv_srvs: Vec::new(),
+        batch_payload: false,
         root_uavs: lowered.root_uavs,
+        loop_sites: lowered.loop_sites,
         root_indexed_views: Vec::new(),
         code_table: Vec::new(),
     };
@@ -387,7 +389,9 @@ fn immediate_sampler_chosen_by_control_flow() {
             root_cbvs: lowered.root_cbvs,
             root_srvs: lowered.root_srvs,
             table_cbv_srvs: Vec::new(),
+            batch_payload: false,
             root_uavs: lowered.root_uavs,
+            loop_sites: lowered.loop_sites,
             root_indexed_views: Vec::new(),
             code_table: Vec::new(),
         };

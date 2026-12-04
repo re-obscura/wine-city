@@ -163,9 +163,30 @@ const _: () = assert!(offset_of!(List, pipeline_shadow) + 32 == 0x560);
 /// Records the run of merged indirect draws first, if there is one
 /// (`crate::draw::State::flush_multi`): it waited for the next command of
 /// the list to be recorded, and this one is that command (or one that
-/// records nothing, which still ends the run's chance to grow).
+/// records nothing, which still ends the run's chance to grow). The mesh
+/// records a batch waits to launch are recorded the same way
+/// (`State::flush_mesh`, `VICTORY_MESH_BATCH`).
 #[cfg(windows)]
 fn with_state(this: This, f: impl FnOnce(&crate::host::HostList, &mut crate::draw::State)) {
+    let Some(list) = host_list(this) else { return };
+    #[cfg(feature = "diagnostics")]
+    let started = std::time::Instant::now();
+    // SAFETY: the title passes one of our lists.
+    let state = unsafe { &(*this.cast::<List>()).state };
+    let mut state = state.lock().unwrap_or_else(|e| e.into_inner());
+    state.flush_mesh(list);
+    state.flush_multi(list);
+    f(list, &mut state);
+    #[cfg(feature = "diagnostics")]
+    crate::copystat::recorded(started);
+}
+
+/// [`with_state`] for a root argument: the run of mesh draws a batch holds is
+/// recorded only when the change is one the run does not carry
+/// (`crate::draw::State::mesh_covers_root`, `VICTORY_MESH_BATCH`); the run of
+/// merged indirect draws is recorded as by [`with_state`].
+#[cfg(windows)]
+fn with_state_root(this: This, f: impl FnOnce(&crate::host::HostList, &mut crate::draw::State)) {
     let Some(list) = host_list(this) else { return };
     #[cfg(feature = "diagnostics")]
     let started = std::time::Instant::now();
@@ -198,15 +219,18 @@ fn with_state_kept(this: This, f: impl FnOnce(&crate::host::HostList, &mut crate
     crate::copystat::recorded(started);
 }
 
-/// Records the run of merged indirect draws, if there is one, before what
-/// follows it is recorded (`crate::draw::State::flush_multi`). For the list
+/// Records the run of merged indirect draws, if there is one, and the mesh
+/// records a batch waits to launch, before what follows is recorded
+/// (`crate::draw::State::flush_multi`, `State::flush_mesh`). For the list
 /// methods that record into the host list without [`with_state`].
 #[cfg(windows)]
 fn flush_indirect(this: This) {
     let Some(list) = host_list(this) else { return };
     // SAFETY: the title passes one of our lists.
     let state = unsafe { &(*this.cast::<List>()).state };
-    state.lock().unwrap_or_else(|e| e.into_inner()).flush_multi(list);
+    let mut state = state.lock().unwrap_or_else(|e| e.into_inner());
+    state.flush_mesh(list);
+    state.flush_multi(list);
 }
 
 /// The submission of `lists` has run: each gives its descriptor tables'
@@ -1963,7 +1987,7 @@ extern "system" fn ignored_state(_: This) {}
 /// set on the host list at once. Without a host GPU these do nothing.
 #[cfg(windows)]
 mod state {
-    use super::{This, with_state};
+    use super::{This, with_state, with_state_root};
     use crate::draw::{IndexView, VertexView};
     use windows::Win32::Foundation::RECT;
     use windows::Win32::Graphics::Direct3D12::D3D12_VIEWPORT;
@@ -2008,13 +2032,13 @@ mod state {
         with_state(this, |_, s| s.set_heaps(items(heaps, count)));
     }
     pub(super) extern "system" fn compute_table(this: This, slot: u32, handle: u64) {
-        with_state(this, |_, s| s.set_table(true, slot, handle));
+        with_state_root(this, |list, s| s.set_table_if_changed(list, true, slot, handle));
     }
     pub(super) extern "system" fn graphics_table(this: This, slot: u32, handle: u64) {
-        with_state(this, |_, s| s.set_table(false, slot, handle));
+        with_state_root(this, |list, s| s.set_table_if_changed(list, false, slot, handle));
     }
     pub(super) extern "system" fn compute_constant(this: This, slot: u32, value: u32, offset: u32) {
-        with_state(this, |_, s| s.set_constants(true, slot, &[value], offset));
+        with_state_root(this, |list, s| s.set_constants_if_changed(list, true, slot, &[value], offset));
     }
     pub(super) extern "system" fn graphics_constant(
         this: This,
@@ -2022,7 +2046,7 @@ mod state {
         value: u32,
         offset: u32,
     ) {
-        with_state(this, |_, s| s.set_constants(false, slot, &[value], offset));
+        with_state_root(this, |list, s| s.set_constants_if_changed(list, false, slot, &[value], offset));
     }
     pub(super) extern "system" fn compute_constants(
         this: This,
@@ -2031,8 +2055,8 @@ mod state {
         values: *const u32,
         offset: u32,
     ) {
-        with_state(this, |_, s| {
-            s.set_constants(true, slot, items(values, count), offset)
+        with_state_root(this, |list, s| {
+            s.set_constants_if_changed(list, true, slot, items(values, count), offset)
         });
     }
     pub(super) extern "system" fn graphics_constants(
@@ -2042,16 +2066,16 @@ mod state {
         values: *const u32,
         offset: u32,
     ) {
-        with_state(this, |_, s| {
-            s.set_constants(false, slot, items(values, count), offset)
+        with_state_root(this, |list, s| {
+            s.set_constants_if_changed(list, false, slot, items(values, count), offset)
         });
     }
     /// Root constant buffer, shader resource and unordered access views.
     pub(super) extern "system" fn compute_view(this: This, slot: u32, address: u64) {
-        with_state(this, |_, s| s.set_view(true, slot, address));
+        with_state_root(this, |list, s| s.set_view_if_changed(list, true, slot, address));
     }
     pub(super) extern "system" fn graphics_view(this: This, slot: u32, address: u64) {
-        with_state(this, |_, s| s.set_view(false, slot, address));
+        with_state_root(this, |list, s| s.set_view_if_changed(list, false, slot, address));
     }
     pub(super) extern "system" fn index_buffer(this: This, view: *const IndexView) {
         // SAFETY: the title passes a view or null.

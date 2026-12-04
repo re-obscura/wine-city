@@ -198,10 +198,23 @@ fn on_card() -> bool {
 }
 
 /// The bytes asked for, rounded up, of a memory: as before to the next power
-/// of two from 8 MiB, or with [`fast`] to the next MiB from one (a taking of
-/// 0.7 MB then asks for one that 15 of its kind fit beside, not for eight).
+/// of two from 8 MiB up to 256 MiB and by steps of 256 MiB past it, or with
+/// [`fast`] to the next MiB from one (a taking of 0.7 MB then asks for one
+/// that 15 of its kind fit beside, not for eight).
+///
+/// Doubles stop at 256 MiB: a need just over 1 GiB asked for 2 GiB, which a
+/// 16 GB PC refused (foxhound `c06ef76`).
 fn memory_size(size: u64) -> u64 {
-    if fast() { size.max(1 << 20).next_multiple_of(1 << 20) } else { size.max(8 << 20).next_power_of_two() }
+    if fast() {
+        size.max(1 << 20).next_multiple_of(1 << 20)
+    } else {
+        let base = size.max(8 << 20);
+        if base <= 256 << 20 {
+            base.next_power_of_two()
+        } else {
+            base.next_multiple_of(256 << 20)
+        }
+    }
 }
 
 /// Whether the memory of the sends is in system memory the CPU writes through

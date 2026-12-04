@@ -81,6 +81,10 @@ pub(crate) struct Shadow {
     /// Ranges shaders of a submission not yet copied back may be writing:
     /// title memory there is older than the copy.
     pending: Mutex<Vec<(usize, usize)>>,
+    /// How many ranges `pending` holds, so that a refresh can tell there are
+    /// none without its lock (`VICTORY_STEPS_FAST=1`; without the switch the
+    /// lock is always taken, as before). Written under `pending`'s lock.
+    pub(crate) pending_count: std::sync::atomic::AtomicUsize,
     /// With [`relay`]: how many submissions not yet copied back declared
     /// each range of `pending` ([`Flights`]). Locked inside `pending`'s
     /// lock.
@@ -2296,6 +2300,21 @@ pub(crate) fn take_snapshots() {
     if snaps.is_empty() {
         return;
     }
+    if crate::prep::on() {
+        // The same pieces on the preparing threads; a piece that fails is
+        // taken here with the others (the bytes of a snapshot do not change
+        // while they are taken).
+        let again = snaps.clone();
+        crate::prep::bytes(again.iter().map(|s| s.2 as u64).sum());
+        if !crate::prep::run(copy_jobs(snaps)) {
+            for (src, dst, len) in again {
+                // SAFETY: the caller's ranges: a host copy's mapping and its
+                // snapshot, which do not overlap.
+                unsafe { std::ptr::copy_nonoverlapping(src as *const u8, dst as *mut u8, len) };
+            }
+        }
+        return;
+    }
     wide(copy_jobs(snaps));
 }
 
@@ -4280,6 +4299,7 @@ impl Shadow {
             parted: Mutex::default(),
             watched: AtomicU8::new(0),
             pending: Mutex::default(),
+            pending_count: 0.into(),
             flights: Mutex::default(),
             before: Mutex::default(),
             merging: stripes::Merging::new(),
@@ -4478,6 +4498,7 @@ impl Shadow {
         // lists).
         if self.card.is_some() {
             pending.push(range);
+            self.pending_count.store(pending.len(), Ordering::Release);
             return;
         }
         // The parts no declared range holds yet: their bytes are taken now,
@@ -4502,6 +4523,7 @@ impl Shadow {
             parts = rest;
         }
         pending.push(range);
+        self.pending_count.store(pending.len(), Ordering::Release);
         let taken: usize = parts.iter().map(|&(from, to)| to.saturating_sub(from)).sum();
         BACK_CLASS[usize::from(!self.window)].fetch_add(taken as u64, Ordering::Relaxed);
         let total = self.len as usize;
@@ -4791,6 +4813,7 @@ impl Shadow {
         } else {
             pending.retain(|r| !ranges.contains(r));
         }
+        self.pending_count.store(pending.len(), Ordering::Release);
         if !pending.is_empty() || self.card.is_some() {
             return;
         }
@@ -5161,7 +5184,12 @@ impl Shadow {
             return false;
         }
         // Around ranges shaders are writing the refresh asks gap by gap.
-        if self.pending.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|&(a, e)| a < to && e > from) {
+        // With `VICTORY_STEPS_FAST` a copy with none pending is told so by a
+        // counter, without the lock: no step of this submission pushes one
+        // while its refreshes run (the steps are done in order, and a flush
+        // waits for them before the next step declares anything).
+        let none_pending = crate::host::steps_fast() && self.pending_count.load(Ordering::Acquire) == 0;
+        if !none_pending && self.pending.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|&(a, e)| a < to && e > from) {
             return false;
         }
         // (What a landing could not put into title memory is put in by the
@@ -6469,6 +6497,18 @@ impl Shadow {
 }
 
 impl Shadow {
+    /// The asking after which the copy took the 64 KiB page of title memory
+    /// that holds the 4 KiB page `page` (`None`: outside the copy, or never
+    /// taken whole). Its bytes are in the copy as of that asking, so a write
+    /// of the title's noted after it is newer than them
+    /// ([`crate::watch::written_at`]).
+    pub(crate) fn taken_at(&self, page: usize) -> Option<u64> {
+        let block = page / (crate::watch::PAGE / 4096);
+        let first = self.start as usize / crate::watch::PAGE;
+        let at = *self.copied.lock().unwrap_or_else(|e| e.into_inner()).get(block.checked_sub(first)?)?;
+        (at != 0).then_some(at)
+    }
+
     /// [`Shadow::card_merge_relay`] of several pieces, each within one
     /// 64 KiB block of title memory: from and to (offsets in the copy), and
     /// where the fetched bytes are. On any thread: several may land pieces
@@ -6738,6 +6778,7 @@ mod land_tests {
             return; // no host GPU
         };
         shadow.pending.lock().unwrap().push((title, title + LEN));
+        shadow.pending_count.store(1, Ordering::Release);
         // SAFETY: committed, aligned; touched as atomics or by the landing's
         // stores of whole dwords.
         let dword = |i: usize| unsafe { &*((title + i * 4) as *const AtomicU32) };

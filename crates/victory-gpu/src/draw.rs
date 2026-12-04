@@ -314,10 +314,12 @@ fn tables_line() {
     ]
     .map(read);
     let (promoted_shaders, promoted_entries) = crate::shader_cache::promoted_counts();
+    let kept_by_budget = victory_shader::emit::promotion_loads()[4];
     if promoted_shaders > 0 || victory_shader::emit::table_cbv_srv() {
         tracing::info!(
             "table constant buffers as root SRVs (VICTORY_TABLE_CBV_SRV={}): {promoted_shaders} \
-             shaders promoted, {promoted_entries} entries in all",
+             shaders promoted, {promoted_entries} entries in all; {kept_by_budget} reads left in \
+             their table by the root signature's 64-dword budget",
             u8::from(victory_shader::emit::table_cbv_srv())
         );
     }
@@ -938,6 +940,175 @@ const BAKE_PASSES: usize = 1;
 /// The passes of the frame's first draw (`EARLY_TEXTURE_PASSES[0]`).
 const BAKE_FIRST: usize = 2;
 
+/// A job of the thread the ordinary texture pass runs on
+/// (`VICTORY_TEXBAG_OFF=1`; [`texbag_job`]): the view heap it reads, by the
+/// handle the frame's draw named it with, and the milliseconds the budget of
+/// the frame's first draw gives the pass.
+///
+/// The handle and not the reference: the pass runs after that draw has gone on
+/// recording, so the heap is found again on the thread, under the lock that
+/// keeps a title's release of it waiting (`descriptor::with_shader_heap`).
+#[derive(Clone, Copy)]
+struct BagJob {
+    handle: usize,
+    frame: u64,
+    ms: u64,
+}
+
+/// The pass' list, kept between frames: one allocator and one list, as the
+/// bake path's [`BakeList`], made by the thread's first pass.
+struct PassList(Option<HostList>);
+// SAFETY: the list is moved into the bag's thread when the bag is made and no
+// other thread has it: the pass records into it there and nowhere else.
+unsafe impl Send for PassList {}
+
+/// The thread of the ordinary pass and the one slot a frame's asking waits in
+/// ([`crate::texbag`]). Made at the first frame's first draw that asks; off
+/// without the switch, and then nothing here is read.
+static TEXBAG: std::sync::OnceLock<Option<crate::texbag::Bag<BagJob>>> = std::sync::OnceLock::new();
+
+/// Since the start: slots published after their copy, askings let go (the
+/// title's heap was released by the time the thread looked), and the
+/// milliseconds the passes took, in all.
+static TEXBAG_COUNTS: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
+const TEXBAG_PUBLISHED: usize = 0;
+const TEXBAG_LET_GO: usize = 1;
+const TEXBAG_MS: usize = 2;
+
+/// The job the frame's first draw gives the thread
+/// (`VICTORY_TEXBAG_OFF=1`), `None` when the pass is the drawing thread's own
+/// — the switch is off, there is no host GPU or no thread, or the thread has
+/// closed (it failed or panicked, and said so once in the log).
+fn texbag_job(handle: usize, ms: u64) -> Option<BagJob> {
+    if !crate::texbag::on() {
+        return None;
+    }
+    let bag = TEXBAG
+        .get_or_init(|| {
+            crate::host::host()?;
+            let mut pass = PassList(None);
+            Some(crate::texbag::Bag::start("texture bag", move |job| run_pass(&mut pass, job)))
+        })
+        .as_ref()?;
+    let job = BagJob { handle, frame: crate::frame::current(), ms };
+    match bag.submit(job) {
+        crate::texbag::Taken::Closed => None,
+        _ => Some(job),
+    }
+}
+
+/// One pass of the ordinary texture pass on the thread of its own: the same
+/// work the drawing thread did at the frame's first draw
+/// (`State::heap_textures`), recorded into a list of its own, run on the host
+/// GPU, and the slots published only after the copy has run — as the bake path
+/// does it (`State::early_textures`, `BAKE_UPLOAD`).
+///
+/// `Err` closes the thread for the run of the process, and the pass returns to
+/// the thread that records the frame: the caller does it itself from then on.
+fn run_pass(pass: &mut PassList, job: BagJob) -> Result<(), String> {
+    let began = std::time::Instant::now();
+    let mut sync = BakeSync { publish: Vec::new(), keep: Vec::new() };
+    // The recording, under the lock that keeps the title's release of the heap
+    // waiting (`descriptor::with_shader_heap`); it ends with the pass' own
+    // budget (12 ms for a frame's first draw), not with the GPU's wait below,
+    // which can be a frame long and is the thread's own.
+    let recorded = crate::descriptor::with_shader_heap(job.handle as u64, |heap| {
+        let Some(host) = heap.host() else {
+            return Err("the view heap has no host heap".to_owned());
+        };
+        let Some(gpu) = crate::host::host() else {
+            return Err("no host GPU".to_owned());
+        };
+        if pass.0.is_none() {
+            let list = gpu.new_list().map_err(|e| format!("no host list for the pass: {e}"))?;
+            pass.0 = Some(list);
+        }
+        let Some(list) = pass.0.as_ref() else {
+            return Err("the pass has no list".to_owned());
+        };
+        // What the pass on the recording thread sets before it runs, and what
+        // a bake of the frame reads afterwards: nothing is known to be served.
+        BAKE_SERVED.store(0, Ordering::Relaxed);
+        PASS_BUDGET.set(Some((job.ms, 64 << 20, false)));
+        let _ = State::heap_textures(list, heap, host, Some(&mut sync));
+        PASS_BUDGET.set(None);
+        Ok(())
+    });
+    let published = match recorded {
+        None => {
+            // The title released the heap between the draw that asked and this
+            // pass: nothing to do, and nothing lost — the slots stay due in
+            // the queue the next pass reads.
+            TEXBAG_COUNTS[TEXBAG_LET_GO].fetch_add(1, Ordering::Relaxed);
+            tracing::debug!(frame = job.frame, "the pass found its view heap released; skipped");
+            return Ok(());
+        }
+        Some(Err(why)) => return Err(why),
+        Some(Ok(())) => sync.publish.len() as u64,
+    };
+    // The list has the copies; it runs here, and this thread waits for it —
+    // the frame's recording does not.
+    if let Some(list) = pass.0.as_ref() {
+        if list.has_recorded_work() {
+            list.close();
+            if let Some(gpu) = crate::host::host() {
+                gpu.execute_sync_internal(list);
+            }
+            list.reset();
+        } else if !sync.publish.is_empty() {
+            crate::host::settle_for_fence();
+        }
+    }
+    // The slots show their texture now that the copy has run. The heap is
+    // found again rather than held since the recording: the release waited for
+    // that, not for the GPU.
+    crate::descriptor::with_shader_heap(job.handle as u64, |heap| {
+        let Some(host) = heap.host() else {
+            return;
+        };
+        for (index, handle, key) in sync.publish.drain(..) {
+            let _ = host.publish_uploaded_slot(index, handle, key);
+        }
+        // Those whose copy was in a list before this one (`show_after`, a
+        // flip) show their texture now, as they would at the next pass.
+        host.texture_views_remade();
+        host.texture_slots_flip();
+    });
+    // The staging buffers and host copies the list named live until it has run:
+    // past the wait, not before.
+    drop(sync.keep);
+    TEXBAG_COUNTS[TEXBAG_PUBLISHED].fetch_add(published, Ordering::Relaxed);
+    TEXBAG_COUNTS[TEXBAG_MS]
+        .fetch_add(began.elapsed().as_millis() as u64, Ordering::Relaxed);
+    tracing::trace!(frame = job.frame, published, "the pass published its slots");
+    Ok(())
+}
+
+/// The line of the pass that runs on its own thread
+/// (`VICTORY_TEXBAG_OFF=1`), after the frame's own in the five-second report:
+/// askings taken, of them ones that took the place of a job still waiting,
+/// passes run, slots published after their copy, askings let go, and the
+/// milliseconds a pass took. Nothing when the switch was never on.
+pub(crate) fn texbag_line() {
+    let Some(Some(bag)) = TEXBAG.get() else {
+        return;
+    };
+    let (given, replaced, run) = bag.counts();
+    if given == 0 {
+        return;
+    }
+    let [published, let_go, ms] = TEXBAG_COUNTS.each_ref().map(|c| c.load(Ordering::Relaxed));
+    let each = ms as f64 / run.max(1) as f64;
+    tracing::info!(
+        "the pass over textures picked by index runs on a thread of its own (VICTORY_TEXBAG_OFF=1): \
+         {given} askings, {replaced} of them took the place of one still waiting, {run} passes run \
+         ({each:.1} ms each), {published} slots published after their copy, {let_go} askings let go \
+         (the heap was released); closed: {}",
+        bag.broken().unwrap_or_else(|| "no".to_owned())
+    );
+}
+
+
 /// Whether a buffer range a shader names through an unordered access view
 /// is given to shaders as written (snapshot before the submission, compare
 /// and write back after) only if that shader's code can store to buffers.
@@ -1340,6 +1511,20 @@ pub(crate) struct State {
     batch: Option<Batch>,
     /// The run of merged indirect draws not recorded yet ([`multi`]).
     multi: Option<Run>,
+    /// The mesh draws one dispatch waits to launch (`VICTORY_MESH_BATCH`,
+    /// `crate::launch::Batch`): recorded when the list is given its next
+    /// command ([`State::flush_mesh`]).
+    mesh_batch: Option<crate::launch::Batch>,
+    /// Bumped whenever the run of mesh draws is recorded ([`State::flush_mesh`]):
+    /// a draw state that moved on starts a run of its own.
+    mesh_epoch: u64,
+    /// The next block slot of the list (`VICTORY_MESH_BATCH`): a slot is
+    /// never given twice in one recording, since a recorded dispatch reads
+    /// its block when the list runs.
+    mesh_block_next: u32,
+    /// The mesh stage's user data as `bind` computed it, for the run's block
+    /// (`VICTORY_MESH_BATCH`).
+    mesh_values: Vec<u32>,
     /// The user data bound last, of the last stage that has some (for the
     /// report of a removed device, `crate::host::indirects`).
     #[cfg(feature = "diagnostics")]
@@ -2676,6 +2861,12 @@ impl State {
         self.host_roots = [0; 2];
         self.host_heaps = [0; 2];
         self.host_heaps_set = false;
+        // The run the list before it waited to launch is not this list's
+        // (the cut records it before it makes the new one), and the new list
+        // has blocks of its own: its slots may start again.
+        self.mesh_batch = None;
+        self.mesh_block_next = 0;
+        self.mesh_epoch = self.mesh_epoch.wrapping_add(1);
         // The new host list has no vertex or index buffer set, whatever the
         // list before it had ([`State::set_vertices`], [`vert_set`]).
         self.set_vertices_count = 0;
@@ -2745,6 +2936,7 @@ impl State {
         slot: u8,
         dword: u32,
         memory: Option<&crate::memory::Ready>,
+        srv_bias: bool,
     ) -> u32 {
         use victory_shader::emit::{USER_MEMORY_BASE, USER_ROOT_ADDRESS, USER_VIEW_ADDRESS, USER_VIEW_BIAS};
         if kind == USER_MEMORY_BASE {
@@ -2763,13 +2955,17 @@ impl State {
         }
         if kind == USER_VIEW_BIAS {
             // The view begins on 16 bytes of the copy the address finds
-            // (`root_uav`, `root_srv_table`).
+            // (`root_uav`, `root_srv_table`); with a batch a root SRV's view
+            // is the whole copy, so the bytes to add are all its offset in
+            // it (`crate::launch::batch`).
+            let whole = crate::launch::batch() && srv_bias;
             // shortcut: found again here, not taken from the list's slot.
             return match self.roots_ref(compute).get(usize::from(slot)) {
                 Some(&Root::View(address)) => crate::shadow::find(address, 1).map_or(0, |s| {
                     // SAFETY: a live buffer.
                     let base = unsafe { s.buffer.GetGPUVirtualAddress() };
-                    ((s.gpu(address) - base) & 15) as u32
+                    let offset = s.gpu(address) - base;
+                    if whole { offset as u32 } else { (offset & 15) as u32 }
                 }),
                 _ => 0,
             };
@@ -2890,7 +3086,7 @@ impl State {
         if !self.bind(list, p, false) {
             return false;
         }
-        let l = &list.list;
+        let l = list.list.state();
         // Vertex buffers the input layout reads.
         let mut views = [D3D12_VERTEX_BUFFER_VIEW::default(); 32];
         let mut count = 0;
@@ -3097,7 +3293,7 @@ impl State {
     /// False if the draw or dispatch must not run: a root SRV it reads
     /// could not be given a view.
     pub(crate) fn bind(&mut self, list: &HostList, p: &HostPipeline, compute: bool) -> bool {
-        let l = &list.list;
+        let l = list.list.state();
         // Textures picked by index, before anything asks for them: its check
         // is `bagcheck` and its uploads are `bagwork` (`VICTORY_DRAW_PARTS`;
         // the mark between them is in `early_textures`).
@@ -3201,7 +3397,7 @@ impl State {
             Few::default()
         };
         part_mark(PART_EXTENTS);
-        for stage in &p.stages {
+        for (which, stage) in p.stages.iter().enumerate() {
             // Closes the root arguments of the stage before (or the extents
             // above, for the first).
             part_mark(PART_ROOTARGS);
@@ -3247,6 +3443,9 @@ impl State {
             } else {
                 None
             };
+            if p.mesh && which == 0 && stage.user_data.is_none() {
+                self.mesh_values.clear();
+            }
             if let Some((param, dwords)) = stage.user_data {
                 // (A root signature holds 64 dwords.)
                 let mut room = [0u32; 64];
@@ -3258,10 +3457,17 @@ impl State {
                         &mut more
                     }
                 };
+                let srv_of = |slot: u8| stage.root_srvs.iter().any(|&(s, _)| s == slot);
                 for u in &t.host.user_data {
                     if let RootType::Other(kind) = u.root {
-                        values[u.index as usize] =
-                            self.host_word(compute, kind, u.slot, u.dword, memory.as_ref());
+                        values[u.index as usize] = self.host_word(
+                            compute,
+                            kind,
+                            u.slot,
+                            u.dword,
+                            memory.as_ref(),
+                            srv_of(u.slot),
+                        );
                         continue;
                     }
                     let fresh = made
@@ -3272,6 +3478,13 @@ impl State {
                         None => self.user_value(compute, u.slot, u.root, u.dword),
                     };
                 }
+                // The mesh stage's block of a run carries these dwords
+                // instead of the root constants (`VICTORY_MESH_BATCH`).
+                if p.mesh && which == 0 {
+                    self.mesh_values.clear();
+                    self.mesh_values.extend_from_slice(values);
+                }
+
                 #[cfg(feature = "diagnostics")]
                 {
                     self.user.clear();
@@ -3428,6 +3641,7 @@ impl State {
                             slot,
                             0,
                             None,
+                            srv,
                         ));
                     }
                     // SAFETY: an open list; the address is in live memory.
@@ -3442,6 +3656,22 @@ impl State {
                 }
             }
             for &(slot, param) in &stage.root_uavs {
+                if slot == victory_shader::emit::SLOT_LOOPS {
+                    // Ours: the loop marker's counters, one buffer per marked
+                    // program (`crate::loop_mark`), armed on this list.
+                    if let Some(gpu) = crate::loop_mark::bind(&stage.shader) {
+                        // SAFETY: an open list; the buffer lives as long as
+                        // the process and the list holds it.
+                        unsafe {
+                            if compute {
+                                l.SetComputeRootUnorderedAccessView(param, gpu);
+                            } else {
+                                l.SetGraphicsRootUnorderedAccessView(param, gpu);
+                            }
+                        }
+                    }
+                    continue;
+                }
                 if slot == victory_shader::emit::SLOT_MEET {
                     if let Some(gpu) = crate::host::bind_defrag_counter(&list.list) {
                         // SAFETY: an open list; the buffer lives for the process.
@@ -3525,12 +3755,40 @@ impl State {
             Some(s)
         };
         let ready = |a: u64, s: &std::sync::Arc<crate::shadow::Shadow>| {
+            // What the GPU reads: to the end of the copy, as before (a
+            // shader may read past the buffer it names).
             let len = s.left(a).min(limit);
             s.refresh(list, a, len);
             if writes {
+                // What the shader may write: the title's own descriptor of
+                // the buffer bounds it when the switch is on (a root view
+                // has no size of its own). The GPU's view stays as wide as
+                // the copy, so a store past the buffer is not made to fault
+                // here; with `VICTORY_DECLARED_VERIFY=1` the whole range is
+                // declared too, as before.
+                let mut declared = len;
+                let mut root = None;
+                if crate::descriptor::host::declared_exact() {
+                    match crate::descriptor::host::declared_length(a) {
+                        Some(n) => {
+                            declared = n.min(len);
+                            root = Some(true);
+                        }
+                        None => root = Some(false),
+                    }
+                }
                 #[cfg(feature = "diagnostics")]
-                crate::host::wide_write(a, len, self.pipeline);
-                s.gpu_writes(list, a, len);
+                crate::host::wide_write(a, declared, self.pipeline);
+                s.gpu_writes(list, a, declared);
+                if crate::descriptor::host::declared_exact() {
+                    crate::host::declared(s, a, declared as usize, len as usize, root);
+                    if declared < len && crate::descriptor::host::declared_verify() {
+                        crate::host::declared_added((len - declared) as usize);
+                        #[cfg(feature = "diagnostics")]
+                        crate::host::wide_write(a + declared, len - declared, self.pipeline);
+                        s.gpu_writes(list, a + declared, len - declared);
+                    }
+                }
             }
         };
         if !crate::pipeline::host::bounded_root_srvs() {
@@ -3632,12 +3890,21 @@ impl State {
             once!("a root SRV without a bound view heap: the draw is dropped");
             return false;
         };
-        // A view that begins early is another view than one that does not
+        // With a batch (`VICTORY_MESH_BATCH`) the view is the whole copy,
+        // bound once for every draw whose address lies in it: the shader
+        // adds the draw's byte offset itself (`USER_VIEW_BIAS`). Without it a
+        // view that begins early is another view than one that does not
         // (title addresses stay below bit 63).
-        let key = (
-            std::ptr::from_ref(heap) as usize,
-            address.unwrap_or(0) | u64::from(biased) << 63,
-        );
+        let shared = crate::launch::batch();
+        let key = if shared {
+            let copy = address.and_then(|a| crate::shadow::find(a, 1)).map_or(0, |s| s.id());
+            (std::ptr::from_ref(heap) as usize, copy | 1 << 63)
+        } else {
+            (
+                std::ptr::from_ref(heap) as usize,
+                address.unwrap_or(0) | u64::from(biased) << 63,
+            )
+        };
         let (index, shadow) = match self.root_srv_slots.get(&key) {
             Some((index, shadow)) => (*index, address.zip(shadow.clone())),
             None => {
@@ -3656,7 +3923,13 @@ impl State {
                         // SAFETY: a live buffer.
                         let base = unsafe { s.buffer.GetGPUVirtualAddress() };
                         let offset = s.gpu(*a) - base;
-                        if biased {
+                        if shared {
+                            // The whole copy: the shader's bias is its
+                            // offset in it, and the view is the same for
+                            // every address the copy holds.
+                            let (_, len) = s.span();
+                            host.raw_at(index, &s.buffer, 0, len);
+                        } else if biased {
                             // From the 16 bytes below; the shader adds the
                             // rest (`victory_shader::emit::USER_VIEW_BIAS`).
                             let bias = offset & 15;
@@ -3757,7 +4030,7 @@ impl State {
         #[cfg(feature = "diagnostics")]
         let refreshed = std::time::Instant::now();
         stage.next("the heap pass: textures");
-        let _ = self.heap_textures(list, heap, host, None);
+        let _ = Self::heap_textures(list, heap, host, None);
         stage.end();
         #[cfg(feature = "diagnostics")]
         HEAP_SPLIT[2].fetch_add(refreshed.elapsed().as_nanos() as u64, Ordering::Relaxed);
@@ -3980,12 +4253,12 @@ impl State {
         if !is_bake && !(first && early_ms > 0) {
             return;
         }
-        let Some(heap) = self
+        let Some((handle, heap)) = self
             .heaps
             .iter()
             .filter(|&&h| h != 0)
-            .map(|&h| crate::descriptor::heap(h as This))
-            .find(|h| !h.samplers())
+            .map(|&h| (h, crate::descriptor::heap(h as This)))
+            .find(|(_, h)| !h.samplers())
         else {
             return;
         };
@@ -4036,7 +4309,7 @@ impl State {
                     }
                     BAKE_SERVED.store(0, Ordering::Relaxed);
                     PASS_BUDGET.set(Some((left, 2 << 30, true)));
-                    served = self.heap_textures(bake_list, heap, host, Some(&mut sync));
+                    served = Self::heap_textures(bake_list, heap, host, Some(&mut sync));
                     PASS_BUDGET.set(None);
                 }
                 crate::texture::BAKING.set(false);
@@ -4079,7 +4352,7 @@ impl State {
             }
             PASS_BUDGET.set(Some((left, 2 << 30, true)));
             crate::texture::BAKING.set(exact);
-            let _ = self.heap_textures(list, heap, host, None);
+            let _ = Self::heap_textures(list, heap, host, None);
             crate::texture::BAKING.set(false);
             PASS_BUDGET.set(None);
             BAKED_MS.fetch_add(began.elapsed().as_millis() as u64, Ordering::Relaxed);
@@ -4090,12 +4363,31 @@ impl State {
         } else {
             return;
         };
+        // Under its flag the pass leaves the thread that records the frame
+        // (`VICTORY_TEXBAG_OFF=1`; [`Self::run_pass`]): the job is the heap and
+        // the budget, a thread of ours does the pass and publishes the slots
+        // when their copy has run, and this draw goes on recording. If the
+        // thread is gone — it failed, panicked, or was never there — the pass
+        // runs here, as it did before the switch.
+        if let Some(job) = texbag_job(handle, budget.0) {
+            EARLY_TEXTURE_PASSES[0].fetch_add(1, Ordering::Relaxed);
+            if draw_parts() {
+                BAKE_COUNTS[BAKE_FIRST].fetch_add(1, Ordering::Relaxed);
+            }
+            tracing::trace!(
+                frame,
+                ms = job.ms,
+                handle = format_args!("{:#x}", job.handle),
+                "the pass over textures picked by index went to its own thread"
+            );
+            return;
+        }
         EARLY_TEXTURE_PASSES[0].fetch_add(1, Ordering::Relaxed);
         if draw_parts() {
             BAKE_COUNTS[BAKE_FIRST].fetch_add(1, Ordering::Relaxed);
         }
         PASS_BUDGET.set(Some((budget.0, budget.1, false)));
-        let _ = self.heap_textures(list, heap, host, None);
+        let _ = Self::heap_textures(list, heap, host, None);
         PASS_BUDGET.set(None);
     }
 
@@ -4190,8 +4482,11 @@ impl State {
     /// in place of others, and contents changed with no descriptor write,
     /// are missed (hook the page-mapping events for those).
     /// `VICTORY_HEAP_TEXTURES=0` turns it off.
+    ///
+    /// No `self`: the pass reads the heap and the host heap and nothing of the
+    /// draw that asked for it, so it runs where the frame's list is or on a
+    /// thread of its own (`VICTORY_TEXBAG_OFF=1`; [`Self::run_pass`]).
     fn heap_textures(
-        &self,
         list: &HostList,
         heap: &crate::descriptor::Heap,
         host: &crate::descriptor::host::HostHeap,
@@ -4953,6 +5248,18 @@ impl State {
             once!("a dispatch with a graphics pipeline");
             return;
         }
+        // A frame cache left out of this frame (`VICTORY_CACHE_EVERY`): the
+        // command is not recorded at all, so the list pays no front for it
+        // and what reads the cache's image reads the one the last frame that
+        // ran it wrote. Nothing else of the pipeline is touched: the shader
+        // and pipeline keys are the title's.
+        if p.stages.first().is_some_and(|s| s.shader.cached) {
+            let skipped = crate::throttle::skip_now();
+            crate::throttle::note(skipped);
+            if skipped {
+                return;
+            }
+        }
         self.march(list, p);
         if !self.bind(list, p, true) {
             DROPPED.fetch_add(1, Ordering::Relaxed);
@@ -4963,6 +5270,9 @@ impl State {
             }
             return;
         }
+        // The loop marker's counters, read and said once a second from the
+        // dispatches themselves (`VICTORY_LOOP_MARK`; nothing without it).
+        crate::loop_mark::tick();
         #[cfg(feature = "diagnostics")]
         list.note_op(|| self.op_text(format!("dispatch {x}x{y}x{z}"), true));
         #[cfg(feature = "diagnostics")]
@@ -5150,7 +5460,7 @@ impl State {
             let _ = write!(text, " | {}:", stage.shader.hash);
             for u in &t.host.user_data {
                 let v = match u.root {
-                    RootType::Other(kind) => self.host_word(compute, kind, u.slot, u.dword, None),
+                    RootType::Other(kind) => self.host_word(compute, kind, u.slot, u.dword, None, false),
                     _ => self.user_value(compute, u.slot, u.root, u.dword),
                 };
                 let _ = write!(text, " u{}={v:#x}", u.index);
@@ -5366,7 +5676,7 @@ impl State {
         let ran = mesh_test() != 1
             && mesh_kept(self.pipeline)
             && self.prepare_for(list, false, true)
-            && match list.list.cast::<ID3D12GraphicsCommandList6>() {
+            && match list.list.six() {
                 Ok(l6) => {
                     #[cfg(feature = "diagnostics")]
                     list.note_op(|| self.op_text(format!("mesh {x}"), false));
@@ -5384,7 +5694,43 @@ impl State {
                     // constant (`crate::launch`).
                     match launch {
                         Some(launch) if crate::launch::now() => {
-                            crate::launch::record(list, launch.roots, crate::launch::Launch::Direct(x.min(65_535)));
+                            // (A direct dispatch is its own: the run of
+                            // records is the indirect path's, and the list's
+                            // is recorded before this call by `crate::list`.
+                            // With a batch its block says how many groups it
+                            // launches.)
+                            let groups = x.min(65_535);
+                            let budget = list.budget().unwrap_or(0);
+                            if crate::launch::batch() {
+                                // (Its block, one of its own for the
+                                // recording: see `State::take_block`.)
+                                let Some(slot) = self.take_block() else {
+                                    crate::launch::why(crate::launch::WHY_NO_BLOCK);
+                                    once!("a mesh dispatch without a block slot is dropped");
+                                    return;
+                                };
+                                let Some((blocks, _)) = list.block_at(slot) else {
+                                    crate::launch::why(crate::launch::WHY_NO_BLOCK);
+                                    once!("a mesh dispatch of a batch without a blocks buffer is dropped");
+                                    return;
+                                };
+                                if !self.write_block(list, slot, groups, 0) {
+                                    crate::launch::why(crate::launch::WHY_NO_BLOCK);
+                                    once!("a mesh dispatch of a batch without a blocks buffer is dropped");
+                                    return;
+                                }
+                                crate::launch::direct(
+                                    list,
+                                    launch.roots,
+                                    groups,
+                                    blocks,
+                                    budget,
+                                    blocks,
+                                    slot,
+                                );
+                            } else {
+                                crate::launch::direct(list, launch.roots, groups, budget, budget, 0, 0);
+                            }
                             // (The stage stores the group count into the
                             // list's budget.)
                             list.list.wrote();
@@ -5396,8 +5742,13 @@ impl State {
                                 // SAFETY: an open list and a live pipeline of
                                 // the same root signature; everything set.
                                 unsafe {
+                                    // (`SetPipelineState` reaches the list
+                                    // through `Rec`, and records what it holds
+                                    // first; the dispatch below names the list
+                                    // directly and asks for it itself.)
                                     list.list.SetPipelineState(plain);
                                     if !skip_draws() {
+                                        list.list.flush_held();
                                         l6.DispatchMesh(x.min(65_535), 1, 1);
                                     }
                                 }
@@ -5408,6 +5759,7 @@ impl State {
                         // SAFETY: an open list with everything set.
                         None => unsafe {
                             if !skip_draws() {
+                                list.list.flush_held();
                                 l6.DispatchMesh(x.min(65_535), 1, 1);
                             }
                         },
@@ -5981,15 +6333,15 @@ impl State {
                         // card's to read where it is; nothing is copied.
                         if crate::port_cbv::in_place_on() {
                             match crate::shadow::find(address, u64::from(size)).filter(|s| s.in_place()) {
-                                Some(shadow) => {
-                                    if host.constant_raw_at(index, &shadow.buffer, shadow.gpu(address), size) {
+                                Some(shadow) => match host.constant_raw_at(index, &shadow.buffer, shadow.gpu(address), size) {
+                                    Ok(()) => {
                                         crate::port_cbv::in_place(size);
                                         part_mark(PART_SLOTCOPY);
                                         continue;
                                     }
-                                    crate::port_cbv::copied(false);
-                                }
-                                None => crate::port_cbv::copied(true),
+                                    Err(why) => crate::port_cbv::copied(why),
+                                },
+                                None => crate::port_cbv::copied(crate::port_cbv::Why::NotInPlace),
                             }
                         }
                         // On the copy of the title memory, read when the
@@ -6387,6 +6739,76 @@ impl State {
     }
 }
 
+/// What one stage of a pipeline binds at one root parameter of the title's
+/// signature (`State::mesh_covers_root`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct Reads {
+    user: bool,
+    srv: bool,
+    uav: bool,
+    cbv: bool,
+    table: bool,
+}
+
+/// Whether a run of mesh draws survives a change of one root parameter that
+/// stage `which` of the pipeline binds, and if not, what ended it: `None`
+/// when it survives. Covered: the mesh stage's user data (its block in the
+/// payload) and its root SRVs (one view of the whole copy, the draw's byte
+/// offset the bias) and its title tables (the descriptor index the shader
+/// finds a table by is itself a user-data dword, so the payload carries it).
+/// Not covered: any binding of a later stage (set once for the run), a root
+/// CBV's address and a root UAV's view. A parameter no stage binds asks for
+/// nothing.
+fn covers_root_argument(which: usize, reads: Reads) -> Option<usize> {
+    use crate::launch::{END_CBV, END_STAGE, END_UAV};
+    let Reads { user, srv, uav, cbv, table } = reads;
+    if !(user || srv || uav || cbv || table) {
+        return None;
+    }
+    if which == 0 && !cbv && !uav {
+        return None;
+    }
+    Some(if which != 0 {
+        END_STAGE
+    } else if cbv {
+        END_CBV
+    } else {
+        END_UAV
+    })
+}
+
+/// What one stage of a mesh pipeline costs a run per draw
+/// (`State::mesh_batchable`): a table the host copies afresh for each draw,
+/// or title memory read by address (whose directory base is the draw's).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct StageNeed {
+    table: bool,
+    memory: bool,
+}
+
+/// Why a mesh pipeline's draws cannot share one dispatch (`None`: they can).
+/// The mesh stage's own user data is the payload's, and its tables are
+/// reached through those dwords, so only the stages after it decide: a table
+/// they read that the host copies afresh changes the index they read inside
+/// `bind`, out of sight of the title's root-argument calls.
+fn batchable_by_stages(
+    mesh_user_data: Option<u32>,
+    later: impl Iterator<Item = StageNeed>,
+) -> Option<usize> {
+    if mesh_user_data.is_some_and(|dwords| dwords > victory_shader::emit::PAYLOAD_DWORDS) {
+        return Some(crate::launch::WHY_PAYLOAD);
+    }
+    for need in later {
+        if need.memory {
+            return Some(crate::launch::WHY_MEMORY);
+        }
+        if need.table {
+            return Some(crate::launch::WHY_TABLE);
+        }
+    }
+    None
+}
+
 impl State {
     /// Shaders that can write buffers were recorded: arguments may be others
     /// from here on.
@@ -6483,6 +6905,250 @@ impl State {
     /// compares it.
     fn stamp(&self) -> [usize; 3] {
         [self.pipeline, self.host_pipeline, self.topology as usize]
+    }
+
+    /// Whether a change of root parameter `slot` leaves a run of mesh draws
+    /// as it is (`VICTORY_MESH_BATCH`), and if not, what ended it: every
+    /// stage that reads it is the mesh stage, and what it reads there is the
+    /// draw's user data (the payload carries it), a root view (the run binds
+    /// one view of the whole copy and the record's byte offset is its bias)
+    /// or a title table (the descriptor index the shader finds it by is one
+    /// of those user-data dwords, so the payload carries it too). A later
+    /// stage's binding, a root CBV's address or a root UAV's view is set once
+    /// for the run and ends it.
+    fn mesh_covers_root(&self, compute: bool, slot: u32) -> Option<usize> {
+        use crate::launch::END_OTHER;
+        if compute || !crate::launch::batch() {
+            return Some(END_OTHER);
+        }
+        let Some(p) = crate::pipeline::host_pipeline(self.pipeline as This) else {
+            return Some(END_OTHER);
+        };
+        if !p.mesh || !crate::launch::now() {
+            return Some(END_OTHER);
+        }
+        let slot = slot as u8;
+        for (which, stage) in p.stages.iter().enumerate() {
+            let t = stage.translated();
+            // Any user-data entry counts, whatever it reads (a constant, a
+            // table offset, a host word): under a batch all of a mesh stage's
+            // are in the payload, and none of another stage's is.
+            let reads = Reads {
+                user: t.host.user_data.iter().any(|u| u.slot == slot),
+                srv: stage.root_srvs.iter().any(|&(s, _)| s == slot),
+                uav: stage.root_uavs.iter().any(|&(s, _)| s == slot),
+                cbv: stage.root_cbvs.iter().any(|&(s, _)| s == slot),
+                table: t.tables.groups.iter().any(|g| g.slot == slot),
+            };
+            if let Some(end) = covers_root_argument(which, reads) {
+                return Some(end);
+            }
+        }
+        None
+    }
+
+    /// [`State::set_constants`], after recording the run of mesh draws when
+    /// the change is not covered by a batch ([`State::mesh_covers_root`]): a
+    /// value unchanged asks for nothing.
+    pub(crate) fn set_constants_if_changed(
+        &mut self,
+        list: &HostList,
+        compute: bool,
+        slot: u32,
+        values: &[u32],
+        offset: u32,
+    ) {
+        let same = match self.roots(compute).get(slot as usize) {
+            Some(Root::Constants(c)) => values
+                .iter()
+                .enumerate()
+                .all(|(k, v)| c.get(offset as usize + k) == Some(v)),
+            _ => false,
+        };
+        if !same
+            && let Some(end) = self.mesh_covers_root(compute, slot)
+        {
+            if self.mesh_batch.is_some() {
+                crate::launch::ended(end);
+            }
+            self.flush_mesh(list);
+        }
+        self.set_constants(compute, slot, values, offset);
+    }
+
+    /// [`State::set_table`], after recording the run of mesh draws when the
+    /// change is not covered by a batch.
+    pub(crate) fn set_table_if_changed(&mut self, list: &HostList, compute: bool, slot: u32, handle: u64) {
+        let same = matches!(self.roots(compute).get(slot as usize), Some(Root::Table(t)) if *t == handle);
+        if !same
+            && let Some(end) = self.mesh_covers_root(compute, slot)
+        {
+            if self.mesh_batch.is_some() {
+                crate::launch::ended(end);
+            }
+            self.flush_mesh(list);
+        }
+        self.set_table(compute, slot, handle);
+    }
+
+    /// [`State::set_view`], after recording the run of mesh draws when the
+    /// change is not covered by a batch. A root SRV whose address moves to
+    /// another host copy ends the run even though its bias is the draw's: a
+    /// batch binds one view, of one copy, for the whole of it.
+    pub(crate) fn set_view_if_changed(&mut self, list: &HostList, compute: bool, slot: u32, address: u64) {
+        let same = matches!(self.roots(compute).get(slot as usize), Some(Root::View(a)) if *a == address);
+        if !same {
+            let end = self.mesh_covers_root(compute, slot).or_else(|| {
+                (!self.root_view_copy_same(compute, slot, address))
+                    .then_some(crate::launch::END_COPY)
+            });
+            if let Some(end) = end {
+                if self.mesh_batch.is_some() {
+                    crate::launch::ended(end);
+                }
+                self.flush_mesh(list);
+            }
+        }
+        self.set_view(compute, slot, address);
+    }
+
+    /// Whether root parameter `slot`'s view stays in the host copy it was in
+    /// (both addresses in the same copy, or both outside every copy): a
+    /// batch's one view of the whole copy carries every draw of the run.
+    fn root_view_copy_same(&self, compute: bool, slot: u32, address: u64) -> bool {
+        let old = match self.roots_ref(compute).get(slot as usize) {
+            Some(&Root::View(a)) => a,
+            _ => return false,
+        };
+        if old == address {
+            return true;
+        }
+        let copy = |a: u64| crate::shadow::find(a, 1).map(|s| s.id()).unwrap_or(0);
+        copy(old) == copy(address)
+    }
+
+    /// Writes draw `slot` of a run's blocks: the mesh stage's user data as
+    /// `bind` computed it, and what launches the draw — `count` groups the
+    /// CPU knows (`DIRECT_NONE`: the record at `record_at`). False without a
+    /// blocks buffer.
+    pub(crate) fn write_block(&self, list: &HostList, slot: u32, count: u32, record_at: u32) -> bool {
+        let Some((_, data)) = list.block_at(slot) else {
+            return false;
+        };
+        let at = crate::launch::chunk_slot(slot) as usize * crate::launch::BLOCK_BYTES as usize;
+        let dwords = crate::launch::BLOCK_RECORD as usize;
+        if self.mesh_values.len() > dwords {
+            return false;
+        }
+        // SAFETY: the list's own block, written before it runs.
+        unsafe {
+            let words = data.add(at).cast::<u32>();
+            let n = self.mesh_values.len().min(dwords);
+            std::ptr::copy_nonoverlapping(self.mesh_values.as_ptr(), words, n);
+            for k in n..dwords {
+                words.add(k).write_volatile(0);
+            }
+            words.add(crate::launch::BLOCK_RECORD as usize).write_volatile(record_at);
+            words.add(crate::launch::BLOCK_COUNT as usize).write_volatile(count);
+        }
+        true
+    }
+
+    /// Why the current pipeline's draws cannot share one dispatch
+    /// (`VICTORY_MESH_BATCH`): `None` when they can. The mesh stage's own
+    /// tables are reached through its user data, which the payload carries,
+    /// so a mesh stage never refuses a run; a later stage does, when the host
+    /// copies a table of it afresh for each draw (the index it reads changes
+    /// inside `bind`, out of sight of the title's root-argument calls) or it
+    /// reads title memory by address (whose directory base is the draw's).
+    fn mesh_batchable(&self) -> Option<usize> {
+        let Some(p) = crate::pipeline::host_pipeline(self.pipeline as This) else {
+            return Some(crate::launch::WHY_TAKEN);
+        };
+        if !p.mesh || !crate::launch::now() {
+            return Some(crate::launch::WHY_TAKEN);
+        }
+        let user_data = p.stages.first().and_then(|s| s.user_data).map(|(_, dwords)| dwords);
+        let later = p.stages.iter().skip(1).map(|stage| {
+            let t = stage.translated();
+            StageNeed {
+                table: t
+                    .tables
+                    .groups
+                    .iter()
+                    .any(|g| g.snapshot_required(self, false, &p.skip_constants)),
+                memory: t.host.root_srvs.contains(&victory_shader::emit::SLOT_MEMORY)
+                    || t.host
+                        .user_data
+                        .iter()
+                        .any(|u| u.root == RootType::Other(victory_shader::emit::USER_MEMORY_BASE)),
+            }
+        });
+        batchable_by_stages(user_data, later)
+    }
+
+    /// Whether draw `draw`, of the pipeline `pso` and in the record buffer
+    /// `records`, is one more of the run the list holds (`VICTORY_MESH_BATCH`):
+    /// the same pipeline, the same draw state (nothing uncovered changed
+    /// since: [`State::mesh_covers_root`]), one argument buffer, and a free
+    /// block.
+    pub(crate) fn join_mesh(&mut self, pso: usize, records: u64, slot: u32) -> bool {
+        // A run of one for the whole run (`VICTORY_MESH_BATCH_CHECK=1`): the
+        // same stage and blocks, the batching alone left out.
+        if crate::launch::check() {
+            return false;
+        }
+        let Some(run) = self.mesh_batch.as_ref() else {
+            return false;
+        };
+        if run.pso != pso {
+            crate::launch::why(crate::launch::WHY_PIPELINE);
+            return false;
+        }
+        if run.records != records {
+            crate::launch::why(crate::launch::WHY_BUFFER);
+            return false;
+        }
+        if !run.extends(pso, self.mesh_epoch, records, slot) {
+            crate::launch::why(crate::launch::WHY_BLOCKS);
+            return false;
+        }
+        true
+    }
+
+    /// The block slot the next mesh draw of the list takes, and the draw that
+    /// took it: none past [`crate::launch::BLOCKS_MOST`], where the batch
+    /// refuses the draw (and says so) rather than reuse a slot a recorded
+    /// dispatch reads.
+    pub(crate) fn take_block(&mut self) -> Option<u32> {
+        if self.mesh_block_next >= crate::launch::BLOCKS_MOST {
+            return None;
+        }
+        let slot = self.mesh_block_next;
+        self.mesh_block_next += 1;
+        Some(slot)
+    }
+
+    /// Records the mesh draws the list holds as one dispatch
+    /// (`crate::launch::flush`, `VICTORY_MESH_BATCH`). Called before anything
+    /// else is recorded on the list, and at the end of it (`crate::list`): the
+    /// dispatch stands where the run's first draw stood.
+    pub(crate) fn flush_mesh(&mut self, list: &HostList) {
+        let Some(run) = self.mesh_batch.take() else { return };
+        self.mesh_epoch = self.mesh_epoch.wrapping_add(1);
+        #[cfg(feature = "diagnostics")]
+        list.note_op(|| format!("mesh launch {} draw(s) at {:#x}", run.count, run.base));
+        // The scissor of a mesh test (`VICTORY_MESH_TEST=scissor`) is put
+        // back where it was, as the draw before the run's first left it.
+        self.mesh_scissor(list, true);
+        let launched = crate::launch::flush(list, &run);
+        self.mesh_scissor(list, false);
+        if !launched {
+            // (No command list 6 or no budget: the draws are refused as the
+            // one draw of a launch without the batch was.)
+            return;
+        }
+        list.list.wrote();
     }
 
     /// Records the run of merged indirect draws, if there is one
@@ -6633,42 +7299,160 @@ impl State {
             && let Some(launch) = &p.launch
             && crate::launch::now()
         {
-            // The run of merged draws, before the launch's commands are
-            // recorded: they stand after it in the list's order
-            // (`VICTORY_INDIRECT_MULTI`).
-            self.flush_multi(list);
             let offset = args.offset(arguments);
             if !offset.is_multiple_of(4) {
                 why("a mesh record not 4-byte aligned");
                 return false;
             }
+            // The stage reads the record's three words at this offset of the
+            // buffer it binds; one that reaches past it would read another
+            // draw's bytes (or nothing) and launch what they say.
+            if args.left(arguments) < 12 {
+                crate::launch::why(crate::launch::WHY_NO_RECORD);
+                why("a mesh record past the end of its buffer");
+                return false;
+            }
+            // SAFETY: a live buffer.
+            let records = unsafe { args.buffer.GetGPUVirtualAddress() };
+            let record = records + offset;
+            let pso = p.pso.as_raw() as usize;
+            // The draw's block, one of its own for the recording: a dispatch
+            // recorded earlier in this list reads its block when the list
+            // runs, so a slot is never given twice.
+            let slot = if crate::launch::batch() {
+                let Some(slot) = self.take_block() else {
+                    crate::launch::why(crate::launch::WHY_NO_BLOCK);
+                    why("no block slot left for the draw");
+                    return false;
+                };
+                slot
+            } else {
+                0
+            };
+            // One more draw of the run the list holds (`VICTORY_MESH_BATCH`)?
+            // The run is still the state of its first draw, so this one's
+            // bind would change nothing the run reads (its user data, its
+            // root views and its tables come from its block).
+            let batchable = if crate::launch::batch() {
+                match self.mesh_batchable() {
+                    None => true,
+                    Some(why) => {
+                        crate::launch::why(why);
+                        false
+                    }
+                }
+            } else {
+                false
+            };
+            let join = batchable && self.join_mesh(pso, records, slot);
+            // A run this draw is not one more of is recorded before its bind:
+            // the run's dispatch stands where its first draw stood, with the
+            // state as it is now.
+            if !join {
+                self.flush_mesh(list);
+                self.flush_multi(list);
+            }
             self.window = None;
             args.refresh(list, arguments, len);
             self.march(list, p);
+            // The draw's bind runs either way: its user data is the draw's
+            // own and a run's block carries it (`State::mesh_values`).
             if !self.prepare_for(list, false, true) {
                 why("prepare failed");
                 return false;
             }
             #[cfg(feature = "diagnostics")]
             list.note_op(|| {
-                self.op_text(format!("indirect kind {kind} max {max} at {arguments:#x} launched"), false)
+                self.op_text(
+                    format!(
+                        "indirect kind {kind} max {max} at {arguments:#x}{}",
+                        if join { " joins the launch batch" } else { " launched" }
+                    ),
+                    false,
+                )
             });
-            // SAFETY: a live buffer.
-            let record = unsafe { args.buffer.GetGPUVirtualAddress() } + offset;
             list.keep(&args.buffer);
-            self.mesh_scissor(list, true);
-            let launched = crate::launch::record(list, launch.roots, crate::launch::Launch::Record(record));
-            self.mesh_scissor(list, false);
-            if !launched {
+            let Some(budget) = list.budget() else {
                 why("no budget for the launch");
                 return false;
+            };
+            if crate::launch::batch() {
+                // (The stage reads the run's blocks and records when the
+                // list's next command records the dispatch; a draw that
+                // cannot join one is a run of its own, with its block alone.)
+                let Some((blocks, _)) = list.block_at(slot) else {
+                    crate::launch::why(crate::launch::WHY_NO_BLOCK);
+                    why("no blocks buffer for the launch");
+                    return false;
+                };
+                if !self.write_block(list, slot, crate::launch::DIRECT_NONE, offset as u32) {
+                    crate::launch::why(crate::launch::WHY_NO_BLOCK);
+                    why("no blocks buffer for the launch");
+                    return false;
+                }
+                let run = crate::launch::Batch {
+                    pso,
+                    epoch: self.mesh_epoch,
+                    records,
+                    base: record,
+                    step: 0,
+                    count: 1,
+                    roots: launch.roots,
+                    budget,
+                    blocks,
+                    base_slot: slot,
+                };
+                if batchable {
+                    match self.mesh_batch.as_mut().filter(|_| join) {
+                        Some(current) => current.count += 1,
+                        None => self.mesh_batch = Some(run),
+                    }
+                    list.list.wrote();
+                } else {
+                    self.mesh_scissor(list, true);
+                    let launched = crate::launch::flush(list, &run);
+                    self.mesh_scissor(list, false);
+                    if !launched {
+                        why("no budget for the launch");
+                        return false;
+                    }
+                    list.list.wrote();
+                }
+            } else {
+                // (Without the switch each record is its own dispatch, as it
+                // was: the counts of the stage's constants are one and zero.)
+                self.mesh_scissor(list, true);
+                let launched = crate::launch::flush(
+                    list,
+                    &crate::launch::Batch {
+                        pso,
+                        epoch: self.mesh_epoch,
+                        records,
+                        base: record,
+                        step: 0,
+                        count: 1,
+                        roots: launch.roots,
+                        budget,
+                        blocks: 0,
+                        base_slot: 0,
+                    },
+                );
+                self.mesh_scissor(list, false);
+                if !launched {
+                    why("no budget for the launch");
+                    return false;
+                }
+                // (The stage stores the group count into the list's budget.)
+                list.list.wrote();
             }
-            // (The stage stores the group count into the list's budget.)
-            list.list.wrote();
             self.drew(list, Some(p));
             DRAWN.fetch_add(1, Ordering::Relaxed);
             return true;
         }
+        // Whatever the list holds for a mesh batch is recorded before this
+        // execution's commands: those stood after it in the title's order
+        // (`VICTORY_MESH_BATCH`).
+        self.flush_mesh(list);
         // Renderer port 1: arguments (or their count) in the title's memory
         // read in place ([`in_place_order`]): clamped alone, right before
         // their execution, after a wait for every earlier shader write.
@@ -6849,6 +7633,12 @@ impl State {
         if kind == MESH
             && let Some(launch) = &p.launch
         {
+            if crate::launch::batch() {
+                // (A batch's mesh shader reads its user data from the stage's
+                // payload: without the stage it would read nothing.)
+                why("a mesh call a batch does not launch");
+                return false;
+            }
             let Some(plain) = launch.plain() else {
                 why("no host pipeline without the launch stage");
                 return false;
@@ -7388,6 +8178,13 @@ fn readable(list: &HostList, kind: ResourceType, view: &View) {
             // A shader that cannot store to buffers leaves the range as
             // the title has it: nothing to find afterwards.
             if STORES.get() || !write_skip() {
+                // For root views at this buffer (`VICTORY_DECLARED_EXACT=1`):
+                // the range the record gives, which this declaration is.
+                crate::descriptor::host::note_view(view);
+                crate::descriptor::host::note_range(address, len);
+                if crate::descriptor::host::declared_exact() {
+                    crate::host::declared(&shadow, address, len as usize, len as usize, None);
+                }
                 #[cfg(feature = "diagnostics")]
                 crate::host::wide_write(address, len, 0);
                 shadow.gpu_writes(list, address, len);
@@ -7729,6 +8526,85 @@ mod tests {
         assert_eq!(staging_budget_per_frame(Some(20 * GIB)), 384 * MIB);
         assert_eq!(staging_budget_per_frame(Some(24 * GIB)), 384 * MIB);
         assert_eq!(staging_budget_per_frame(Some(32 * GIB)), 384 * MIB);
+    }
+}
+
+/// The two decisions a run of mesh draws is made of, in the shape wave 448
+/// showed: 2,422 records went as 2,422 dispatches (ratio 1.0), 1,982 of them
+/// "a pipeline a batch cannot take", and the runs that were taken died at
+/// the title's per-draw root arguments. Neither test builds a device: they
+/// call the same decision the live path calls.
+#[cfg(test)]
+mod batch_run_tests {
+    use super::{batchable_by_stages, covers_root_argument, Reads, StageNeed};
+    use crate::launch::{END_CBV, END_STAGE, END_UAV, WHY_MEMORY, WHY_PAYLOAD, WHY_TABLE};
+
+    fn nothing() -> Reads {
+        Reads::default()
+    }
+
+    /// The title builds a table per draw and rebinds the mesh stage's root
+    /// slot before each one; the index the mesh shader finds that table by
+    /// is a user-data dword, which the batch's block carries. Before the fix
+    /// the table alone ended the run, so no run ever grew past one draw.
+    #[test]
+    fn a_mesh_stage_table_rebind_does_not_end_the_run() {
+        assert_eq!(covers_root_argument(0, Reads { table: true, ..nothing() }), None);
+        // The same table read by the pixel stage is bound once for the run.
+        assert_eq!(
+            covers_root_argument(1, Reads { table: true, ..nothing() }),
+            Some(END_STAGE)
+        );
+    }
+
+    /// What the mesh stage does cover (its user data and its root views) and
+    /// what it does not (a root CBV's address, a root UAV's view); a
+    /// parameter no stage of the pipeline binds asks for nothing.
+    #[test]
+    fn the_mesh_stage_covers_its_user_data_and_root_views_only() {
+        assert_eq!(covers_root_argument(0, Reads { user: true, ..nothing() }), None);
+        assert_eq!(covers_root_argument(0, Reads { srv: true, ..nothing() }), None);
+        assert_eq!(
+            covers_root_argument(0, Reads { cbv: true, ..nothing() }),
+            Some(END_CBV)
+        );
+        assert_eq!(
+            covers_root_argument(0, Reads { uav: true, ..nothing() }),
+            Some(END_UAV)
+        );
+        assert_eq!(
+            covers_root_argument(1, Reads { user: true, ..nothing() }),
+            Some(END_STAGE)
+        );
+        assert_eq!(
+            covers_root_argument(1, Reads { srv: true, ..nothing() }),
+            Some(END_STAGE)
+        );
+        assert_eq!(covers_root_argument(0, nothing()), None);
+    }
+
+    /// A mesh stage that reads no user data does not make a pipeline
+    /// batchable by itself: the pixel stage's per-draw table changes the
+    /// index it reads inside `bind`, out of sight of the title's calls. The
+    /// early return that accepted such pipelines was why 1,982 draws a frame
+    /// were taken for batchable while never sharing a dispatch.
+    #[test]
+    fn a_mesh_stage_without_user_data_still_looks_at_the_pixel_stage() {
+        let clean = StageNeed::default();
+        assert_eq!(batchable_by_stages(None, std::iter::empty()), None);
+        assert_eq!(
+            batchable_by_stages(None, std::iter::once(StageNeed { table: true, ..clean })),
+            Some(WHY_TABLE)
+        );
+        assert_eq!(
+            batchable_by_stages(None, std::iter::once(StageNeed { memory: true, ..clean })),
+            Some(WHY_MEMORY)
+        );
+        // The payload holds 64 dwords; one more cannot be carried.
+        assert_eq!(batchable_by_stages(Some(64), std::iter::empty()), None);
+        assert_eq!(batchable_by_stages(Some(65), std::iter::empty()), Some(WHY_PAYLOAD));
+        // A clean pixel stage is what a run of depth-only mesh draws has.
+        assert_eq!(batchable_by_stages(Some(8), [clean, clean].into_iter()), None);
     }
 }
 

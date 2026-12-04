@@ -44,6 +44,10 @@ const EXCEPTIONS: &[(&str, &str)] = &[
         "crates/victory-gpu/src/launch_code.rs",
         "the mesh-launch amplification stage, this tree's own launch.hlsl (ported from VIctory-Hydra) as the Windows SDK's dxc compiled it; the source is beside it and the bytes are rebuilt from it (wine-city, 2026-11-30)",
     ),
+    (
+        "crates/victory-gpu/src/launch_batch_code.rs",
+        "the batch's mesh-launch amplification stage, this tree's own launch_batch.hlsl as the Windows SDK's dxc compiled it; the source is beside it and the bytes are rebuilt from it (wine-city, 2026-12-02)",
+    ),
 ];
 
 /// Signatures of formats that must never be committed.

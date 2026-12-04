@@ -65,6 +65,12 @@ pub(crate) struct Shader {
     /// or serves rays that do not run ([`idle_without_rays`]).
     #[cfg(windows)]
     hair: bool,
+    /// It is one of the frame caches the throttle may leave out of a frame
+    /// (`crate::throttle`, `VICTORY_CACHE_EVERY`): its dispatches are not
+    /// recorded on the frames between the ones that run it. False with the
+    /// switch off, and then reads nothing of the container.
+    #[cfg(windows)]
+    pub(crate) cached: bool,
     /// Its part in the stand-in for the indirect light.
     #[cfg(windows)]
     pub(crate) ambient: Option<crate::ambient::Role>,
@@ -188,6 +194,8 @@ fn shader(stage: &'static str, bytes: &[u8]) -> Arc<Shader> {
                 #[cfg(windows)]
                 hair: hair_strands(bytes) || idle_without_rays(bytes),
                 #[cfg(windows)]
+                cached: crate::throttle::on() && crate::throttle::is_cache(bytes),
+                #[cfg(windows)]
                 ambient: (stage == "compute").then(|| crate::ambient::role(bytes)).flatten(),
                 #[cfg(windows)]
                 translated: OnceLock::new(),
@@ -216,6 +224,18 @@ pub(crate) struct Translated {
 
 #[cfg(windows)]
 impl Shader {
+    /// The loops the translation marks for the loop marker
+    /// (`VICTORY_LOOP_MARK`): empty without the switch, and for a program
+    /// that did not translate.
+    pub(crate) fn loop_sites(&self) -> Option<Vec<victory_shader::emit::LoopSite>> {
+        Some(self.translated()?.host.loop_sites.clone())
+    }
+
+    /// The program's names in its container, as the log lines print them.
+    pub(crate) fn names(&self) -> Vec<String> {
+        container_names(&self.container)
+    }
+
     /// The translation, made on first use; a shader that does not
     /// translate is logged once.
     pub(crate) fn translated(&self) -> Option<&Translated> {
@@ -847,6 +867,14 @@ pub mod known;
 mod library;
 #[cfg(windows)]
 mod make;
+
+/// A shader of the pipeline this thread builds is translated afresh: what
+/// waits for that pipeline waits as for a compile (`make::compile_begins`;
+/// local, from VIctory-NVIDIA 14490dab).
+#[cfg(windows)]
+pub(crate) fn translation_begins() {
+    make::compile_begins();
+}
 
 /// Lets the pipeline library's mapped file go from memory when no pipeline
 /// has loaded for a while (`library::trim`); called by the host's sweep.

@@ -156,7 +156,9 @@ fn folded(native: &NativeProgram) -> HostShader {
         root_cbvs: lowered.root_cbvs,
         root_srvs: lowered.root_srvs,
         table_cbv_srvs: Vec::new(),
+        batch_payload: false,
         root_uavs: lowered.root_uavs,
+        loop_sites: lowered.loop_sites,
         root_indexed_views: res.root_indexed_views,
         code_table: Vec::new(),
     };
@@ -608,7 +610,9 @@ fn two_dimensional_groups_of_several_host_waves_give_every_console_thread_once()
         root_cbvs: lowered.root_cbvs,
         root_srvs: lowered.root_srvs,
         table_cbv_srvs: Vec::new(),
+        batch_payload: false,
         root_uavs: lowered.root_uavs,
+        loop_sites: lowered.loop_sites,
         root_indexed_views: res.root_indexed_views,
         code_table: Vec::new(),
     };
@@ -676,7 +680,9 @@ fn a_barrier_inside_a_branch_on_exec_still_waits_for_the_group() {
         root_cbvs: lowered.root_cbvs,
         root_srvs: lowered.root_srvs,
         table_cbv_srvs: Vec::new(),
+        batch_payload: false,
         root_uavs: lowered.root_uavs,
+        loop_sites: lowered.loop_sites,
         root_indexed_views: res.root_indexed_views,
         code_table: Vec::new(),
     };
@@ -1050,6 +1056,42 @@ fn a_permlanex16_with_the_results_op_sel_reads_the_other_row() {
     let shader = folded_as_translated(&native(&c.words(), 64, 0));
     let Some(out) = run(&shader, &[], 64) else { return };
     check(&out, 64, 1, |t, _| ((t as u32) & !15 ^ 16 | 15) * 7 + 1, &["permlanex16"]);
+}
+
+/// The tree batch cull's shape: a permlane with OP_SEL 0b1001 before a
+/// scalar loop whose bound is a root constant (`CS_Tree_BatchCull` loop 18:
+/// `s_cmp_eq_u32` of a counter and a 24-bit count). The permlane is what
+/// made the exact folded form refuse the program, so the loop ran in the
+/// wave-wide form with the producer's prefix sums taken per 32-lane half;
+/// here the folded loop must stop at the bound and the permlane must read
+/// the other row of 16.
+#[test]
+fn a_scalar_loop_after_the_tree_batch_culls_permlane_exits_at_its_bound() {
+    let mut c = Code::default();
+    c.vop2("v_lshlrev_b32", 5, int(2), 0); // 4 t
+    c.a.vop3("v_mul_u32_u24", 2, 0, &[vgpr(0), int(7)]);
+    c.vop2("v_add_nc_u32", 2, int(1), 2); // 7 t + 1
+    c.a.words.extend_from_slice(&[0xD778_4803, 0x0305_8302]); // v_permlanex16_b32 v3, v2, -1, -1 fi:1
+    c.a.sop1("s_mov_b32", 2, int(0)); // the loop's counter, s2
+    c.label("count");
+    c.store(3, 5, 0);
+    c.a.sop2("s_add_i32", 2, sgpr(2), int(1));
+    c.a.sopc("s_cmp_eq_u32", sgpr(2), sgpr(0)); // s2 == the count in s0
+    c.branch("s_cbranch_scc0", "count");
+    let shader = folded_as_translated(&native(&c.words(), 64, 0));
+    for count in [1u32, 3, 17] {
+        let Some(out) = run(&shader, &[count], 64) else { return };
+        check(
+            &out,
+            64,
+            1,
+            |t, _| {
+                let src = (t as u32 & !15 ^ 16 | 15) as usize;
+                (src as u32) * 7 + 1
+            },
+            &["permlane after a scalar loop"],
+        );
+    }
 }
 
 /// A folded program whose own LDS fills the host's 32 KiB (`CS_CollectTriangles_Meshlets`: 8,192

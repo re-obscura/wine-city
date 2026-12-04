@@ -386,6 +386,16 @@ pub(crate) fn depth_and_unordered(this: This) -> bool {
     !this.is_null() && resource(this).desc.flags & 6 == 6
 }
 
+/// Whether resource `this` may be drawn into: a render or depth target (its
+/// description's flags), for the slots' keep rule (`crate::descriptor::host`).
+#[cfg(windows)]
+pub(crate) fn drawn_into(this: This) -> bool {
+    /// The description's render-target and depth flags (`texture_layout`'s
+    /// `RENDER_TARGET` and `DEPTH`).
+    const TARGET: u32 = 0x3;
+    !this.is_null() && resource(this).desc.flags & TARGET != 0
+}
+
 /// The colour twin of a depth texture the title also writes as unordered
 /// access. The console allows both on one texture; the host gives a depth
 /// texture no unordered access, so shaders write a colour texture of the

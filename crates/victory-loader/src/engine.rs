@@ -1,9 +1,9 @@
 //! Verified RAGE 9 engine-level graphics quality controls for
-//! the title's executable (a console build).
+//! `title.exe` (build `1.0.2.1`, Xbox Series X|S).
 //!
-//! Ported conceptually from a public frame-rate unlocker (`low_shadows` and
+//! Ported conceptually from `a public frame-rate unlocker` (`low_shadows` and
 //! `low_volumetric`), with every RVA and expected byte sequence independently
-//! disassembled and verified against the title's executable (`1.0.2.1`):
+//! disassembled and verified against `title.exe` (`1.0.2.1`):
 //!
 //! - **`VICTORY_LOW_SHADOWS`** (`0`/unset = stock, `1`/`1280`/`low` = 1280 px
 //!   shadow atlas tier [PS5 `low_shadows=1` match], `2`/`1024`/`ultra` = 1024 px
@@ -171,7 +171,7 @@ pub fn asked_vehicle_lod_bias() -> Option<f32> {
 }
 
 /// Verified image RVA of the `u32[4]` shadow map resolution table
-/// `[1536, 1280, 2048, 4096]` in the title's executable `1.0.2.1`.
+/// `[1536, 1280, 2048, 4096]` in `title.exe` `1.0.2.1`.
 pub const SHADOW_TABLE_RVA: usize = 0x63deff8;
 
 /// Verified image RVAs written by [`VOLUMETRIC_RES`]:
@@ -183,7 +183,7 @@ pub const VOLUMETRIC_RES_RVA: usize = 0x8551628;
 pub const VOLUMETRIC_MIPS_RVA: usize = 0x855162c;
 
 /// Verified image RVAs written by `CSettingsManager::ApplySettings` (`+0x22434a0`)
-/// in the title's executable `1.0.2.1`:
+/// in `title.exe` `1.0.2.1`:
 /// - `LOD_SCALE_GLOBAL_RVA` (`+0xa15e200`): raw `<lodScale>` float (followed by `call +0x5edebc0`
 ///   which computes `clamp(lodScale, 0, 1) * 950.0 + 50.0` into `+0x6b520b0`).
 /// - `SMALL_CULL_GLOBAL_RVA` (`+0x684984c`): `<smallCullThreshold>` float.
@@ -193,7 +193,7 @@ pub const SMALL_CULL_GLOBAL_RVA: usize = 0x684984c;
 pub const VEHICLE_LOD_BIAS_GLOBAL_RVA: usize = 0x8fe0850;
 pub const VEHICLE_LOD_BIAS_SETTER_RVA: usize = 0x5eef340;
 
-/// `+0x1ce8bb0`..`+0x1ce8bd3` (the title's executable `1.0.2.1`):
+/// `+0x1ce8bb0`..`+0x1ce8bd3` (`title.exe` `1.0.2.1`):
 /// `GetShadowMapResolution(out, tier, half_flag, ...)` prologue and tier-table lookup.
 pub const SHADOW_RES: Site = Site {
     at: 0x1ce8bb0,
@@ -210,7 +210,7 @@ pub const SHADOW_RES: Site = Site {
     ],
 };
 
-/// `+0x1c9bea0`..`+0x1c9bece` (the title's executable `1.0.2.1`):
+/// `+0x1c9bea0`..`+0x1c9bece` (`title.exe` `1.0.2.1`):
 /// Volumetric / reflection map resolution & mip setter called from
 /// `CSettingsManager::ApplySettings` (`+0x2243605 -> +0x599c810 -> +0x1c9bea0`).
 pub const VOLUMETRIC_RES: Site = Site {
@@ -262,7 +262,7 @@ pub fn shadow_res_code(preset: ShadowPreset) -> Vec<u8> {
     code
 }
 
-/// `+0x224360a`..`+0x224361a` (the title's executable `1.0.2.1`):
+/// `+0x224360a`..`+0x224361a` (`title.exe` `1.0.2.1`):
 /// `CSettingsManager::ApplySettings` loading `<lodScale>` (`[rsi+0xd4]`),
 /// writing it to `[+0xa15e200]`, and passing `xmm0` to `+0x5edebc0`
 /// (`clamp(lodScale, 0, 1) * 950.0 + 50.0 -> [+0x6b520b0]`).
@@ -275,7 +275,7 @@ pub const LOD_SCALE: Site = Site {
     ],
 };
 
-/// `+0x2243651`..`+0x2243661` (the title's executable `1.0.2.1`):
+/// `+0x2243651`..`+0x2243661` (`title.exe` `1.0.2.1`):
 /// `CSettingsManager::ApplySettings` copying `<smallCullThreshold>` (`[rsi+0x10c]`)
 /// into `[+0x684984c]`.
 pub const SMALL_CULL: Site = Site {
@@ -287,7 +287,7 @@ pub const SMALL_CULL: Site = Site {
     ],
 };
 
-/// `+0x2243720`..`+0x224372d` (the title's executable `1.0.2.1`):
+/// `+0x2243720`..`+0x224372d` (`title.exe` `1.0.2.1`):
 /// `CSettingsManager::ApplySettings` passing `<vehicleLodBias>` (`[rsi+0x184]`)
 /// to `+0x5eef340` (`vmovss [+0x8fe0850], xmm0; ret`).
 pub const VEHICLE_LOD_BIAS: Site = Site {

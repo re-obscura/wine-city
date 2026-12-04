@@ -390,6 +390,23 @@ pub(crate) fn in_shader_heap(at: usize, len: usize) -> bool {
     SHADER_HEAPS.read().unwrap_or_else(|e| e.into_inner()).iter().any(|&(start, end, _)| from < end && start < to)
 }
 
+/// Calls `f` with the shader-visible heap one of whose descriptors is
+/// `handle` (as [`mirror`] finds it), `None` if no heap holds it any more.
+///
+/// `SHADER_HEAPS` is held for the call, so `Heap::drop` waits for it, as it
+/// does for [`mirror`]: a pass that runs on a thread of its own names its heap
+/// by a handle and outlives the draw that asked for it, and the title may
+/// release the heap in between.
+#[cfg(windows)]
+pub(crate) fn with_shader_heap<R>(handle: u64, f: impl FnOnce(&Heap) -> R) -> Option<R> {
+    let heaps = SHADER_HEAPS.read().unwrap_or_else(|e| e.into_inner());
+    let &(_, _, at) = heaps.iter().find(|&&(start, end, _)| (start..end).contains(&handle))?;
+    // SAFETY: a registered heap stays alive until `Heap::drop`, which takes
+    // the `SHADER_HEAPS` lock held here.
+    let heap = unsafe { &*(at as *const Heap) };
+    Some(f(heap))
+}
+
 #[cfg(windows)]
 impl Drop for SyncedHeaps {
     fn drop(&mut self) {
@@ -425,6 +442,8 @@ pub(crate) fn sync_heaps() {
     let (mut pages, mut looked, mut mirrored, mut tabled, mut later) = (0u64, 0u64, 0u64, 0u64, 0u64);
     let (mut views, mut bytes) = (0u64, 0u64);
     let mut spent = [0u64; 3];
+    // With `VICTORY_HEAP_PARTS=1` the parts of the pages read (`SYNC_PARTS`).
+    let (mut parts_read, mut parts_all) = (0u64, 0u64);
     // Per path of reading a page (`SYNC_PATHS`): in place, into a copy.
     let mut paths = [0u64; 6];
     let mut short = 0u64;
@@ -434,6 +453,9 @@ pub(crate) fn sync_heaps() {
     // Pages and records a thread is given at a time (`VICTORY_SYNC_FINE=1`:
     // two and 64, else eight and 256, as before).
     let (pages_a_job, records_a_job) = sync_jobs();
+    // Whether a round reads the parts of a page the journal found written
+    // (`VICTORY_HEAP_PARTS=1`) or the page.
+    let page_parts = crate::toggled!("VICTORY_HEAP_PARTS");
     let frame = crate::frame::current();
     let heaps = SHADER_HEAPS.read().unwrap_or_else(|e| e.into_inner());
     for &(start, end, at) in heaps.iter() {
@@ -470,14 +492,14 @@ pub(crate) fn sync_heaps() {
         let began = std::time::Instant::now();
         let taken = written.take(start as usize, end as usize);
         spent[0] += since(began);
-        let mut parts: Vec<(usize, usize)> = Vec::new();
-        for (range_from, range_end) in taken {
-            let mut page = range_from & !(crate::watch::PAGE - 1);
-            while page < range_end {
-                parts.push((page.max(range_from), (page + crate::watch::PAGE).min(range_end)));
-                page += crate::watch::PAGE;
-            }
-        }
+        // The whole records the journal found written, each in one entry, and
+        // which of their 4 KiB parts it found (`VICTORY_HEAP_PARTS=1`; off by
+        // default: every part, as the round read them before). A record across
+        // a watch page's end is an entry of its own, so a write to the second
+        // page only finds it (Darner PR #163, foxhound #504).
+        let parts_of_page = page_parts && (start as u64).is_multiple_of(step);
+        let parts: Vec<SyncPage> = written_pages(&taken, parts_of_page, start as usize, step, mirrored_count);
+        parts_all += parts.len() as u64 * crate::watch::PARTS as u64;
         // A few pages a thread at a time: read, compared with what was last
         // seen there and sorted out, beside one another (14 ms a frame of one
         // thread at 160 pages, run faults-6).
@@ -496,122 +518,150 @@ pub(crate) fn sync_heaps() {
             let mut page_bytes: Vec<u8> = Vec::new();
             let mut changed: Vec<u32> = Vec::new();
             let mut bits: Vec<u64> = Vec::new();
-            for &(from, to) in parts.chunks(pages_a_job).nth(n).unwrap_or_default() {
-                let slots = changed_slots(from, to, start as usize, step, mirrored_count);
-                // A record that straddles the range's ends is left
-                // to the range that holds its first byte.
-                let first = ((from - start as usize) as u64).div_ceil(step).max(slots.start);
-                let lead = (start + first * step) as usize;
-                let mut records: &[u8] = &[];
-                let mut here = false;
-                // (Cleared here and not in either path: a page whose records
-                // were read in place in part and then could not be keeps
-                // those it found, and the copy's own changes join them.)
-                changed.clear();
-                if in_place {
-                    // Read where they are, each record once, and compared
-                    // as it is read (`host::Copied::changes_in_place`).
-                    let count = (to.saturating_sub(lead) as u64 / step).min(slots.end.saturating_sub(first));
-                    let began = std::time::Instant::now();
-                    // SAFETY: as below; title memory is read by a copy that
-                    // fails where a page is not there.
-                    let whole = unsafe {
-                        copied.changes_in_place(first as u32, lead as *const u8, count as usize, &mut bits, &mut changed)
-                    };
-                    out.in_place += since(began);
-                    if whole {
-                        out.pages += 1;
-                        out.here_pages += 1;
-                        out.views += u64::from(crate::watch::guarded(from, to));
+            for &unit in parts.chunks(pages_a_job).nth(n).unwrap_or_default() {
+                // The parts of the page that were written: read together, in
+                // one run of them a time (all of them, one run, as before;
+                // a record across a page's end runs into its neighbour).
+                let (mut read, mut in_place_page, mut copy_page) = (false, false, false);
+                let runs = if unit.crossing {
+                    vec![(0, (unit.to - unit.page).div_ceil(crate::watch::KERNEL_PAGE))]
+                } else {
+                    part_runs(unit.parts)
+                };
+                for (first_part, past_part) in runs {
+                    let from = (unit.page + first_part * crate::watch::KERNEL_PAGE).max(unit.from);
+                    let to = (unit.page + past_part * crate::watch::KERNEL_PAGE).min(unit.to);
+                    if from >= to {
+                        continue;
+                    }
+                    let slots = changed_slots(from, to, start as usize, step, mirrored_count);
+                    if slots.is_empty() {
+                        continue;
+                    }
+                    // The entries hold whole records, so the run begins on the
+                    // first of them and ends on the last (before, a record that
+                    // straddled a page's start was left to the page holding its
+                    // first byte, which a write to the second page alone never
+                    // read).
+                    let first = slots.start;
+                    let lead = from;
+                    let to = (start + slots.end * step) as usize;
+                    let mut records: &[u8] = &[];
+                    let mut here = false;
+                    // (Cleared here and not in either path: a page whose records
+                    // were read in place in part and then could not be keeps
+                    // those it found, and the copy's own changes join them.)
+                    changed.clear();
+                    if in_place {
+                        // Read where they are, each record once, and compared
+                        // as it is read (`host::Copied::changes_in_place`).
+                        let count = (to.saturating_sub(lead) as u64 / step).min(slots.end.saturating_sub(first));
+                        let began = std::time::Instant::now();
+                        // SAFETY: as below; title memory is read by a copy that
+                        // fails where a page is not there.
+                        let whole = unsafe {
+                            copied.changes_in_place(first as u32, lead as *const u8, count as usize, &mut bits, &mut changed)
+                        };
+                        out.in_place += since(began);
+                        if whole {
+                            read = true;
+                            in_place_page = true;
+                            out.bytes += (to - from) as u64;
+                            out.looked += count;
+                            out.here += count;
+                            // What was read of the changed records is in the
+                            // records last seen now.
+                            // SAFETY: this part's records alone, which nothing
+                            // else writes meanwhile.
+                            records = unsafe { copied.seen(first as u32, count as usize) };
+                            here = true;
+                        } else {
+                            // Not all of them could be read there: the copy
+                            // below, as before.
+                            out.short += 1;
+                        }
+                    }
+                    if !here {
+                        // The page's records are read through the kernel, into a
+                        // copy: a page the title unmaps meanwhile fails the read
+                        // where 2,048 reads in place would fault.
+                        page_bytes.resize(to - from, 0);
+                        let began = std::time::Instant::now();
+                        let there = crate::host::read_into(from as *const u8, &mut page_bytes);
+                        if in_place {
+                            out.copied += since(began);
+                        }
+                        if !there {
+                            continue;
+                        }
+                        read = true;
+                        if in_place {
+                            copy_page = true;
+                        }
                         out.bytes += (to - from) as u64;
+                        let Some(copy) = page_bytes.get(lead.wrapping_sub(from)..) else {
+                            continue;
+                        };
+                        let count = (copy.len() as u64 / step).min(slots.end.saturating_sub(first));
                         out.looked += count;
-                        out.here += count;
-                        // What was read of the changed records is in the
-                        // records last seen now.
-                        // SAFETY: this part's records alone, which nothing
-                        // else writes meanwhile.
-                        records = unsafe { copied.seen(first as u32, count as usize) };
-                        here = true;
-                    } else {
-                        // Not all of them could be read there: the copy
-                        // below, as before.
-                        out.short += 1;
+                        out.copies += count;
+                        // Only the records that are not the ones last seen
+                        // there (`host::Copied::changes`).
+                        // SAFETY: the parts are ranges of the heap apart from one
+                        // another, and only records that lie whole in one are its.
+                        unsafe { copied.changes(first as u32, &copy[..(count * step) as usize], &mut changed) };
+                        records = &copy[..(count * step) as usize];
+                    }
+                    for &index in &changed {
+                        let at = (u64::from(index) - first) as usize * step as usize;
+                        let word = |n: usize| {
+                            records
+                                .get(at + 4 * n..at + 4 * n + 4)
+                                .and_then(|b| b.try_into().ok())
+                                .map_or(0, u32::from_le_bytes)
+                        };
+                        if !samplers && word(0) == VIEW_TAG {
+                            // A draw's own table: the draw makes what it
+                            // reads of it (`draw.rs` `tables`).
+                            if host.copied_tabled(index, frame) {
+                                out.tabled += 1;
+                                continue;
+                            }
+                            // Buffer views and placed textures get no host
+                            // slot from this anyway, they wait for a draw
+                            // or a pass: noted some frames on, unless a
+                            // draw's table turns out to hold them.
+                            if matches!(word(2) >> KIND_SHIFT, CONSTANT | PLACED) && host.copied_waits() {
+                                out.wait.push(index);
+                                continue;
+                            }
+                        }
+                        // No view, in a slot that shows none: nothing to make or
+                        // unmake (32,000 of 41,000 a frame on the water, run
+                        // b2-water).
+                        if word(0) != VIEW_TAG && host.shows_none(index) {
+                            out.nothing += 1;
+                            continue;
+                        }
+                        out.make.push(index);
+                        out.kinds[if samplers {
+                            3
+                        } else if word(0) != VIEW_TAG {
+                            0
+                        } else if word(2) >> KIND_SHIFT == 0 {
+                            1
+                        } else {
+                            2
+                        }] += 1;
                     }
                 }
-                if !here {
-                    // The page's records are read through the kernel, into a
-                    // copy: a page the title unmaps meanwhile fails the read
-                    // where 2,048 reads in place would fault.
-                    page_bytes.resize(to - from, 0);
-                    let began = std::time::Instant::now();
-                    let there = crate::host::read_into(from as *const u8, &mut page_bytes);
-                    if in_place {
-                        out.copied += since(began);
-                    }
-                    if !there {
-                        continue;
-                    }
+                if read {
                     out.pages += 1;
-                    if in_place {
-                        out.copy_pages += 1;
-                    }
-                    out.views += u64::from(crate::watch::guarded(from, to));
-                    out.bytes += (to - from) as u64;
-                    let Some(copy) = page_bytes.get(lead.wrapping_sub(from)..) else {
-                        continue;
-                    };
-                    let count = (copy.len() as u64 / step).min(slots.end.saturating_sub(first));
-                    out.looked += count;
-                    out.copies += count;
-                    // Only the records that are not the ones last seen
-                    // there (`host::Copied::changes`).
-                    // SAFETY: the parts are ranges of the heap apart from one
-                    // another, and only records that lie whole in one are its.
-                    unsafe { copied.changes(first as u32, &copy[..(count * step) as usize], &mut changed) };
-                    records = &copy[..(count * step) as usize];
+                    out.parts += u64::from(unit.parts.count_ones());
+                    out.views += u64::from(crate::watch::guarded(unit.from, unit.to));
                 }
-                for &index in &changed {
-                    let at = (u64::from(index) - first) as usize * step as usize;
-                    let word = |n: usize| {
-                        records
-                            .get(at + 4 * n..at + 4 * n + 4)
-                            .and_then(|b| b.try_into().ok())
-                            .map_or(0, u32::from_le_bytes)
-                    };
-                    if !samplers && word(0) == VIEW_TAG {
-                        // A draw's own table: the draw makes what it
-                        // reads of it (`draw.rs` `tables`).
-                        if host.copied_tabled(index, frame) {
-                            out.tabled += 1;
-                            continue;
-                        }
-                        // Buffer views and placed textures get no host
-                        // slot from this anyway, they wait for a draw
-                        // or a pass: noted some frames on, unless a
-                        // draw's table turns out to hold them.
-                        if matches!(word(2) >> KIND_SHIFT, CONSTANT | PLACED) && host.copied_waits() {
-                            out.wait.push(index);
-                            continue;
-                        }
-                    }
-                    // No view, in a slot that shows none: nothing to make or
-                    // unmake (32,000 of 41,000 a frame on the water, run
-                    // b2-water).
-                    if word(0) != VIEW_TAG && host.shows_none(index) {
-                        out.nothing += 1;
-                        continue;
-                    }
-                    out.make.push(index);
-                    out.kinds[if samplers {
-                        3
-                    } else if word(0) != VIEW_TAG {
-                        0
-                    } else if word(2) >> KIND_SHIFT == 0 {
-                        1
-                    } else {
-                        2
-                    }] += 1;
-                }
+                out.here_pages += u64::from(in_place_page);
+                out.copy_pages += u64::from(copy_page);
             }
             *found[n].lock().unwrap_or_else(|e| e.into_inner()) = out;
         });
@@ -632,6 +682,7 @@ pub(crate) fn sync_heaps() {
             paths[3] += part.copies;
             paths[4] += part.here_pages;
             paths[5] += part.copy_pages;
+            parts_read += part.parts;
             short += part.short;
             wait.append(&mut part.wait);
             make.append(&mut part.make);
@@ -667,6 +718,12 @@ pub(crate) fn sync_heaps() {
     for (count, n) in SYNCED_KINDS.iter().zip(kinds) {
         count.fetch_add(n, Relaxed);
     }
+    if page_parts {
+        for (count, n) in SYNC_PARTS.iter().zip([bytes, pages, parts_read, parts_all]) {
+            count.fetch_add(n, Relaxed);
+        }
+        parts_line();
+    }
 }
 
 /// Of those mirrored, since the last frame line: no view, a view of an object,
@@ -697,15 +754,104 @@ struct SyncPart {
     /// Pages read where they are, and pages read of a copy.
     here_pages: u64,
     copy_pages: u64,
+    /// 4 KiB parts read ([`SyncPage::parts`]).
+    parts: u64,
     /// Pages of which not all records could be read where they are
     /// ([`SYNC_SHORT`]).
     short: u64,
 }
 
+/// The records of a placed shader-visible heap the journal found written, and
+/// the 4 KiB parts of the page that hold them: what a round of [`sync_heaps`]
+/// reads, one entry a run of whole records of one watch page.
+#[cfg(windows)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct SyncPage {
+    /// The page the run starts in.
+    page: usize,
+    /// The first byte of the run's first record and the end of its last
+    /// (`start + n * step`; past the page's end for a record that crosses it).
+    from: usize,
+    to: usize,
+    /// A bit for each part of the page the run covers; every bit without
+    /// `VICTORY_HEAP_PARTS=1`.
+    parts: u16,
+    /// The run is one record that crosses the page's end: read whole, from
+    /// the run's start, both pages (Darner PR #163).
+    crossing: bool,
+}
+
+/// The records the ranges `taken` (what the journal found written) touch of
+/// the heap's `count` records of `step` bytes from `start`, each in exactly
+/// one entry: a run of whole records within one watch page, or a single
+/// record that crosses the page's end. A failed read of one page therefore
+/// cannot hide the records of its neighbour, and a record that crosses a
+/// page's start is found from either page (foxhound #504: before, it was left
+/// to the page holding its first byte, so a write to the second alone was
+/// missed). With `parts` off, one run a record's extent of a page (as the
+/// round read them before) and every part of the page marked
+/// (`VICTORY_HEAP_PARTS=0`).
+#[cfg(windows)]
+fn written_pages(taken: &[(usize, usize)], parts: bool, start: usize, step: u64, count: u32) -> Vec<SyncPage> {
+    // Ranges may overlap and come in any order; the records they touch are
+    // what matters, once each.
+    let mut sorted: Vec<(usize, usize)> = Vec::new();
+    let taken = if taken.is_sorted_by_key(|range| range.0) {
+        taken
+    } else {
+        sorted.extend_from_slice(taken);
+        sorted.sort_unstable();
+        &sorted
+    };
+    let mut pages: Vec<SyncPage> = Vec::new();
+    // The first record no range has covered yet.
+    let mut next = 0u64;
+    for &(range_from, range_end) in taken {
+        if range_from >= range_end {
+            continue;
+        }
+        let slots = changed_slots(range_from, range_end, start, step, count);
+        let mut index = slots.start.max(next);
+        while index < slots.end {
+            let at = start + (index * step) as usize;
+            let page = at & !(crate::watch::PAGE - 1);
+            // The records that end on this page, or one that crosses its end.
+            let left = crate::watch::PAGE - at % crate::watch::PAGE;
+            let n = (left as u64 / step).max(1).min(slots.end - index);
+            let to = at + (n * step) as usize;
+            let mask = if parts {
+                let first = (at - page) / crate::watch::KERNEL_PAGE;
+                let past = (to.min(page + crate::watch::PAGE) - page).div_ceil(crate::watch::KERNEL_PAGE);
+                let below = if past >= crate::watch::PARTS { u16::MAX } else { (1u16 << past) - 1 };
+                below & !((1u16 << first) - 1)
+            } else {
+                u16::MAX
+            };
+            pages.push(SyncPage { page, from: at, to, parts: mask, crossing: to > page + crate::watch::PAGE });
+            index += n;
+        }
+        next = next.max(slots.end);
+    }
+    pages
+}
+
+/// The runs of the parts `parts` marks, half-open, in order: `[(0, 1), (15,
+/// 16)]` for parts 0 and 15.
+#[cfg(windows)]
+fn part_runs(mut parts: u16) -> Vec<(usize, usize)> {
+    let mut runs = Vec::new();
+    while parts != 0 {
+        let first = parts.trailing_zeros() as usize;
+        let past = first + (!(parts >> first)).trailing_zeros() as usize;
+        runs.push((first, past));
+        parts &= if past >= crate::watch::PARTS { 0 } else { u16::MAX << past };
+    }
+    runs
+}
+
 /// Pages [`sync_heaps`] gives a thread at a time.
 #[cfg(windows)]
 const SYNC_PAGES: usize = 8;
-
 /// Records [`sync_heaps`] gives a thread at a time.
 #[cfg(windows)]
 const SYNC_AT_A_TIME: usize = 256;
@@ -772,6 +918,44 @@ static SYNC_PATHS: [std::sync::atomic::AtomicU64; 6] = [const { std::sync::atomi
 /// ([`sync_in_place`]), since the last frame line.
 #[cfg(windows)]
 static SYNC_SHORT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// With `VICTORY_HEAP_PARTS=1`, since the last line of [`parts_line`]: bytes
+/// read of the changed pages of placed heaps, the pages, the 4 KiB parts
+/// read, and the parts those pages have.
+#[cfg(windows)]
+static SYNC_PARTS: [std::sync::atomic::AtomicU64; 4] = [const { std::sync::atomic::AtomicU64::new(0) }; 4];
+
+/// The millisecond of the last line of [`parts_line`].
+#[cfg(windows)]
+static PARTS_SAID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Once a second with `VICTORY_HEAP_PARTS=1`: what the heaps' rounds read of
+/// the pages found written, and of how many parts they read them: "heap
+/// parts: read 4.7 MB of 71 pages (parts 96 of 1136)".
+///
+/// The census line of [`sync_heaps`] says what a frame did: this one says
+/// what a second did, for the wave that turns the switch on and off (the
+/// frame's own line waits for the frame line of a title that runs).
+#[cfg(windows)]
+fn parts_line() {
+    use std::sync::atomic::Ordering::Relaxed;
+    let now = crate::host::now_ms();
+    let said = PARTS_SAID.load(Relaxed);
+    if now < said + 1000 {
+        return;
+    }
+    if PARTS_SAID.compare_exchange(said, now, Relaxed, Relaxed).is_err() {
+        return;
+    }
+    let [bytes, pages, read, all] = [0, 1, 2, 3].map(|i| SYNC_PARTS[i].swap(0, Relaxed));
+    if pages == 0 {
+        return;
+    }
+    tracing::info!(
+        "heap parts: read {:.1} MB of {pages} pages (parts {read} of {all})",
+        bytes as f64 / (1 << 20) as f64
+    );
+}
 
 /// Since the last frame line, of [`sync_heaps`]: changed pages of placed
 /// shader-visible heaps looked at, slots on them, slots whose record was
@@ -1709,6 +1893,10 @@ fn record(handle: u64, view: View) {
     if handle == 0 {
         return;
     }
+    // For root views, which have no size of their own
+    // (`VICTORY_DECLARED_EXACT=1`).
+    #[cfg(windows)]
+    crate::descriptor::host::note_view(&view);
     let [i, generation] = words_for(view);
     // SAFETY: the handle is a descriptor slot, at least 16 bytes.
     unsafe { (handle as *mut [u32; 3]).write_unaligned([VIEW_TAG, i, generation]) };
@@ -2180,6 +2368,231 @@ mod tests {
         slot::<extern "system" fn(This) -> u32>(h, 0x10)(h);
         // SAFETY: this allocation belongs to the test.
         unsafe { VirtualFree(memory, 0, MEM_RELEASE) };
+    }
+
+    /// The records of the pages the journal found written: their runs are
+    /// what a round reads, and a page written in two parts apart is read in
+    /// those two, not in its 64 KiB (`VICTORY_HEAP_PARTS=1`).
+    #[cfg(windows)]
+    #[test]
+    fn written_pages_keep_the_parts_the_journal_found() {
+        use crate::watch::{KERNEL_PAGE as PART, PAGE};
+        let page = 0x20_0000usize;
+        let count = (2 * PAGE / 32) as u32;
+        // Parts 0 and 15 of a page: a run of records for each, read in that
+        // part only.
+        let apart = [(page, page + PART), (page + 15 * PART, page + 16 * PART)];
+        let pages = written_pages(&apart, true, page, 32, count);
+        assert_eq!(
+            pages,
+            vec![
+                SyncPage { page, from: page, to: page + PART, parts: 0b1, crossing: false },
+                SyncPage { page, from: page + 15 * PART, to: page + PAGE, parts: 0x8000, crossing: false },
+            ]
+        );
+        assert_eq!(part_runs(pages[0].parts), vec![(0, 1)]);
+        assert_eq!(part_runs(pages[1].parts), vec![(15, 16)]);
+        let read: usize = pages.iter().flat_map(|unit| part_runs(unit.parts)).map(|(first, past)| (past - first) * PART).sum();
+        assert_eq!(read, 2 * PART, "of the page's {PAGE}");
+        // Without the switch, every part of each run of the page, as the
+        // round read them before.
+        let whole = written_pages(&apart, false, page, 32, count);
+        assert_eq!(
+            whole,
+            vec![
+                SyncPage { page, from: page, to: page + PART, parts: u16::MAX, crossing: false },
+                SyncPage { page, from: page + 15 * PART, to: page + PAGE, parts: u16::MAX, crossing: false },
+            ]
+        );
+        assert_eq!(part_runs(whole[0].parts), vec![(0, crate::watch::PARTS)]);
+        // A range that begins inside a part marks it (the journal's parts are
+        // what it was asked, not what the round's cut asks), and one across
+        // two pages gives one run each.
+        let half = written_pages(&[(page + PART / 2, page + 2 * PART)], true, page, 32, count);
+        assert_eq!(
+            half,
+            vec![SyncPage { page, from: page + PART / 2, to: page + 2 * PART, parts: 0b11, crossing: false }]
+        );
+        let across = written_pages(&[(page + 15 * PART, page + PAGE + PART)], true, page, 32, count);
+        assert_eq!(
+            across,
+            vec![
+                SyncPage { page, from: page + 15 * PART, to: page + PAGE, parts: 0x8000, crossing: false },
+                SyncPage { page: page + PAGE, from: page + PAGE, to: page + PAGE + PART, parts: 0b1, crossing: false },
+            ]
+        );
+        assert!(written_pages(&[], true, page, 32, count).is_empty());
+        assert_eq!(part_runs(0), vec![]);
+    }
+
+    /// A record across a watch page's end is an entry of its own and is read
+    /// whole, so a write to the second page alone still finds it (Darner PR
+    /// #163, foxhound #504; before, it was left to the page holding its first
+    /// byte). Runs of whole records on one page are as before.
+    #[cfg(windows)]
+    #[test]
+    fn a_record_across_a_page_is_read_from_the_second_page_alone() {
+        use crate::watch::PAGE;
+        let page = 0x20_0000usize;
+        for step in [16usize, 32] {
+            let start = page - 8;
+            let count = 4;
+            for parts in [true, false] {
+                // Only the second page's first byte was written.
+                let units = written_pages(&[(page, page + 1)], parts, start, step as u64, count);
+                assert_eq!(units.len(), 1);
+                assert_eq!((units[0].from, units[0].to), (start, start + step));
+                assert!(units[0].crossing, "the record crosses the page");
+                assert_eq!(units[0].page, page - PAGE);
+                // The round reads slot 0, whole: its first and last records.
+                let slots = changed_slots(units[0].from, units[0].to, start, step as u64, count);
+                assert_eq!(slots, 0..1, "the record across the page is slot 0");
+                assert_eq!(start + (slots.end * step as u64) as usize, units[0].to);
+                // A write inside a record that lies on its page is read as
+                // before: one entry, one record, no crossing.
+                let inside = written_pages(&[(page + 1, page + 2)], parts, page, step as u64, count);
+                assert_eq!(inside.len(), 1);
+                assert_eq!((inside[0].from, inside[0].to), (page, page + step));
+                assert!(!inside[0].crossing, "the record lies on the page");
+            }
+        }
+    }
+
+    /// Written ranges become runs of whole records, each record touched in
+    /// exactly one entry, none across a watch page unless it is that one
+    /// record (Darner PR #163's test, over `written_pages`).
+    #[cfg(windows)]
+    #[test]
+    fn written_pages_cover_only_touched_records_once() {
+        use crate::watch::PAGE;
+        let page = 0x20_0000usize;
+        for step in [16usize, 32] {
+            for offset in [0usize, 1, 8, step - 1] {
+                let start = page - offset;
+                let count = page / step + 3;
+                let end = start + count * step;
+                let dirty = vec![
+                    (end - 1, end + 1),
+                    (start + 1, start + 2),
+                    (start + 5, start + 8),
+                    (2 * page - 1, 2 * page + 1),
+                    // Overlapping ranges: the records they share come once.
+                    ((page - 8).max(start), page + 2),
+                    (page, page + 1),
+                ];
+                let expected: Vec<_> = (0..count)
+                    .filter(|&i| {
+                        let (a, b) = (start + i * step, start + (i + 1) * step);
+                        dirty.iter().any(|&(from, to)| from < b && a < to)
+                    })
+                    .collect();
+                let mut seen = Vec::new();
+                for unit in written_pages(&dirty, true, start, step as u64, count as u32) {
+                    assert_eq!(((unit.from - start) % step, (unit.to - start) % step), (0, 0));
+                    assert!(
+                        unit.from / PAGE == (unit.to - 1) / PAGE || unit.to - unit.from == step,
+                        "an entry across a page is one record"
+                    );
+                    assert_eq!(unit.crossing, unit.from / PAGE != (unit.to - 1) / PAGE);
+                    seen.extend((unit.from - start) / step..(unit.to - start) / step);
+                }
+                assert_eq!(seen, expected, "records touched once, none missed ({step} bytes, {offset} before a page)");
+            }
+        }
+    }
+
+    /// A sampler written as bytes across a watch page's boundary (eight bytes
+    /// each side) is mirrored at the next sync, and its neighbour is not
+    /// (Darner PR #163: before, it was left to the first page and never made).
+    /// It needs a host GPU; without one it says it was skipped.
+    #[cfg(windows)]
+    #[test]
+    fn a_record_across_two_watch_pages_is_mirrored() {
+        use windows_sys::Win32::System::Memory::{
+            MEM_COMMIT, MEM_RELEASE, MEM_RESERVE, PAGE_READWRITE, VirtualAlloc, VirtualFree,
+        };
+        const MEM_WRITE_WATCH: u32 = 0x20_0000;
+        let page = crate::watch::PAGE;
+        let memory = unsafe {
+            VirtualAlloc(std::ptr::null(), 2 * page, MEM_RESERVE | MEM_COMMIT | MEM_WRITE_WATCH, PAGE_READWRITE)
+        };
+        assert!(!memory.is_null());
+        // SAFETY: inside the two pages just allocated.
+        let at = unsafe { memory.cast::<u8>().add(page - 8) };
+        let desc = HeapDesc { kind: SAMPLERS, count: 2, flags: SHADER_VISIBLE, nodes: 1 };
+        let placement = Placement { address: at as u64, size: 32 };
+        let mut h: This = std::ptr::null();
+        assert_eq!(create(desc, placement, &mut h), S_OK);
+        if let Some(host) = heap(h).host() {
+            let mut source = [0u64; 2];
+            let sampler = [21, 3, 3, 3, 0, 1, 0, 0, 0, 0, 0, 0x7f7f_ffff, 0];
+            create_sampler(std::ptr::null(), &sampler, source.as_mut_ptr() as u64);
+            // SAFETY: the heap's slot 0 and the source both hold 16 bytes.
+            unsafe { std::ptr::copy_nonoverlapping(source.as_ptr().cast::<u8>(), at, 16) };
+            assert!(!host.made(0));
+            sync_heaps();
+            assert_eq!((host.made(0), host.made(1)), (true, false), "the record across both pages, once");
+        } else {
+            eprintln!("skipped: no hardware heap here");
+        }
+        slot::<extern "system" fn(This) -> u32>(h, 0x10)(h);
+        // SAFETY: this allocation belongs to the test.
+        unsafe { VirtualFree(memory, 0, MEM_RELEASE) };
+    }
+
+    /// From the journal to the ranges a round reads: a page written in one
+    /// 4 KiB part of it is read in that part, not in its 64 KiB
+    /// (`VICTORY_HEAP_PARTS=1`), and in the whole page as before without it.
+    #[cfg(windows)]
+    #[test]
+    fn a_round_reads_the_parts_the_journal_found() {
+        use crate::watch::{KERNEL_PAGE as PART, PAGE};
+        use windows_sys::Win32::System::Memory::{
+            MEM_COMMIT, MEM_RELEASE, MEM_RESERVE, PAGE_READWRITE, VirtualAlloc, VirtualFree,
+        };
+        const MEM_WRITE_WATCH: u32 = 0x20_0000;
+        // SAFETY: a fresh write-watched allocation, freed at the end.
+        let p = unsafe {
+            VirtualAlloc(std::ptr::null(), 2 * PAGE, MEM_RESERVE | MEM_COMMIT | MEM_WRITE_WATCH, PAGE_READWRITE)
+        } as usize;
+        assert_ne!(p, 0);
+        let write = |at: usize| {
+            // SAFETY: committed pages of ours.
+            unsafe { ((p + at) as *mut u8).write_volatile(1) }
+        };
+        let tracked = crate::watch::track(p, 2 * PAGE, false).expect("watched");
+        // The first take is what the journal knew of the address before.
+        write(5);
+        write(PAGE + 5);
+        assert!(!tracked.take(p, p + 2 * PAGE).is_empty());
+        // Now a record's worth of two parts of the first page, apart, and one
+        // of the second: what a round reads is those parts.
+        write(5);
+        write(15 * PART + 7);
+        write(PAGE);
+        let taken = tracked.take(p, p + 2 * PAGE);
+        let count = (2 * PAGE / 32) as u32;
+        let units = written_pages(&taken, true, p, 32, count);
+        let read: Vec<(usize, usize)> = units
+            .iter()
+            .flat_map(|unit| {
+                part_runs(unit.parts).into_iter().map(move |(first, past)| {
+                    ((unit.page + first * PART).max(unit.from), (unit.page + past * PART).min(unit.to))
+                })
+            })
+            .collect();
+        // (The journal's ranges are cut to the page here, not before.)
+        assert_eq!(read, [(p, p + PART), (p + 15 * PART, p + PAGE), (p + PAGE, p + PAGE + PART)]);
+        // Without the switch the same bytes of the page, every part marked:
+        // what the round read before.
+        let whole = written_pages(&taken, false, p, 32, count);
+        assert_eq!(
+            whole.iter().map(|unit| unit.to - unit.from).sum::<usize>(),
+            taken.iter().map(|&(from, to)| to - from).sum::<usize>()
+        );
+        assert!(whole.iter().all(|unit| unit.parts == u16::MAX));
+        // SAFETY: our allocation.
+        unsafe { VirtualFree(p as *mut _, 0, MEM_RELEASE) };
     }
 
     #[test]

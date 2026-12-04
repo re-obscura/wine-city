@@ -55,7 +55,15 @@ pub(crate) struct Lowered {
     pub root_cbvs: Vec<u8>,
     pub root_srvs: Vec<u8>,
     pub table_cbv_srvs: Vec<(u8, u32)>,
+    /// Whether this mesh shader is built for the batch's payload
+    /// (`VICTORY_MESH_BATCH=1`): it declares [`super::shader::PAYLOAD_DWORDS`]
+    /// dwords (256 bytes) and reads its user data there, instead of the
+    /// single stage's 4-byte payload and its root `b0`. False for every
+    /// non-mesh shader and for a single-path mesh shader.
+    pub batch_payload: bool,
     pub root_uavs: Vec<u8>,
+    /// See [`super::HostShader::loop_sites`]: the loops the marker counts.
+    pub loop_sites: Vec<super::LoopSite>,
     /// See [`super::HostShader::code_table`].
     pub code_table: Vec<u32>,
     pub user_data: Vec<UserData>,
@@ -74,6 +82,9 @@ pub(crate) struct Lowered {
     /// Per-wave meets emitted, one wait block each.
     #[cfg(test)]
     pub half_meets: u32,
+    /// The loop marker's atomics, and the block each is in: (site, limit, block).
+    #[cfg(test)]
+    pub mark_atomics: Vec<(u32, bool, usize)>,
     /// IR blocks where a group barrier was emitted in place of a meet.
     #[cfg(test)]
     pub group_sync_blocks: Vec<usize>,
@@ -411,6 +422,14 @@ struct Lower<'a> {
     /// Loop headers' iteration counters (see [`LOOP_LIMIT`]): the phi by
     /// IR block, and its incoming (value, DXIL block) pairs.
     counters: HashMap<usize, (V, Vec<(V, usize)>)>,
+    /// The loop marker (`VICTORY_LOOP_MARK`, diagnostics only), when this
+    /// program is marked.
+    marks: Option<Marks>,
+    /// The loops of each header the marker asked about (see [`loop_blocks`]),
+    /// kept for the program's lowering.
+    loops: HashMap<usize, HashSet<usize>>,
+    /// The marker's sites, in dword-pair order ([`super::LoopSite`]).
+    pub(super) loop_sites: Vec<super::LoopSite>,
     /// The block a loop stopped by [`LOOP_LIMIT`] leaves the program from.
     abort: Option<usize>,
     /// This shader meets the two halves of each console wave on their own.
@@ -445,6 +464,8 @@ struct Lower<'a> {
     half_meet_count: u32,
     #[cfg(test)]
     group_sync_blocks: Vec<usize>,
+    #[cfg(test)]
+    mark_atomics: Vec<(u32, bool, usize)>,
 }
 
 /// The table's constant buffer that the scalar load at `load` (dwords from
@@ -515,11 +536,13 @@ const TABLE_CBV_DESCRIPTOR: u32 = super::shader::TABLE_CBV_DESCRIPTOR;
 /// Loads of the programs translated so far with the switch on
 /// (`victory warm` prints it): reads of a table's constant buffer taken as a
 /// root SRV; such reads left to the descriptor; reads of one through its
-/// descriptor; of those, that marked a buffer already read as a root SRV.
-static LOADS: [std::sync::atomic::AtomicU64; 4] = [const { std::sync::atomic::AtomicU64::new(0) }; 4];
+/// descriptor; of those, that marked a buffer already read as a root SRV; and
+/// reads left in the table because the host root signature's 64 dwords would
+/// not hold another promoted root.
+static LOADS: [std::sync::atomic::AtomicU64; 5] = [const { std::sync::atomic::AtomicU64::new(0) }; 5];
 
 /// Those counts.
-pub fn promotion_loads() -> [u64; 4] {
+pub fn promotion_loads() -> [u64; 5] {
     std::array::from_fn(|i| LOADS[i].load(std::sync::atomic::Ordering::Relaxed))
 }
 
@@ -552,6 +575,77 @@ pub(crate) fn note_table_cbv_descriptor(list: &mut [(u8, u32)], slot: u8, offset
         }
         None => false,
     }
+}
+
+/// The loop marker's per-program state ([`super::loop_mark`]): the root UAV
+/// handle, made once in the entry block, and each loop header's site.
+struct Marks {
+    uav: V,
+    /// The site of each loop header (an index into
+    /// [`Lowered::loop_sites`]), by IR block.
+    site: HashMap<usize, u32>,
+}
+
+thread_local! {
+    /// Whether the loops of this thread's translation are marked
+    /// ([`super::loop_mark`], decided per program by `emit_forms`): tests set
+    /// it, and the lowering never reads the environment itself.
+    static MARK_HERE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
+/// Sets whether this thread's translation marks its loops ([`MARK_HERE`]).
+/// `emit_forms` sets it for every program it lowers, before any form is
+/// tried, so the retries of one translation share the answer; a lowering that
+/// does not come from there leaves it unset, and no loop is marked.
+pub(super) fn set_loop_mark(on: bool) {
+    MARK_HERE.set(Some(on));
+}
+
+/// Whether this thread's translation marks its loops.
+fn mark_here() -> bool {
+    MARK_HERE.get().unwrap_or(false)
+}
+
+/// The blocks of the natural loop whose header is `header`: the header and
+/// every block that reaches one of its latches without passing through the
+/// header. A block outside it is where an edge out of the loop goes, and
+/// where the marker adds what a lane ran ([`Marks`]). Pure.
+fn loop_blocks(
+    p: &Program,
+    st: &Structured,
+    rpo: &[usize],
+    header: usize,
+) -> HashSet<usize> {
+    let at = |b: usize| rpo.get(b).copied().unwrap_or(usize::MAX);
+    let mut set: HashSet<usize> = HashSet::from([header]);
+    // The latches: a block with an edge back to the header.
+    let mut work: Vec<usize> = Vec::new();
+    for (b, exit) in st.exits.iter().enumerate() {
+        if b == header || at(b) < at(header) {
+            continue;
+        }
+        let back = match *exit {
+            LaneExit::Jump(t) => t == header,
+            LaneExit::Branch {
+                taken, not_taken, ..
+            } => taken == header || not_taken == header,
+            _ => false,
+        };
+        if back {
+            work.push(b);
+        }
+    }
+    while let Some(b) = work.pop() {
+        if !set.insert(b) {
+            continue;
+        }
+        for &q in &p.blocks[b].preds {
+            if q != header && !set.contains(&q) {
+                work.push(q);
+            }
+        }
+    }
+    set
 }
 
 /// Iterations after which a loop is left (per entry into it), unless
@@ -2342,6 +2436,11 @@ impl<'a> Lower<'a> {
             code_table: None,
             code_words: Vec::new(),
             counters: HashMap::new(),
+            marks: None,
+            loops: HashMap::new(),
+            loop_sites: Vec::new(),
+            #[cfg(test)]
+            mark_atomics: Vec::new(),
             abort: None,
             half_meet,
             meet_base,
@@ -3036,6 +3135,25 @@ impl<'a> Lower<'a> {
                 self.counters.insert(b, (phi, Vec::new()));
             }
         }
+        // The loop marker: one site per loop header, in the order of the
+        // headers, added to by the edges out of each loop and by its limit
+        // exit (`VICTORY_LOOP_MARK`, diagnostics; the UAV handle must be made
+        // before any block is emitted).
+        if mark_here() && !self.counters.is_empty() && self.mark_fits() {
+            let mut headers: Vec<usize> = self.counters.keys().copied().collect();
+            headers.sort_unstable();
+            let uav = self.s.root_uav_handle(super::shader::SLOT_LOOPS);
+            let mut site = HashMap::new();
+            for (n, &h) in headers.iter().enumerate() {
+                let n = n as u32;
+                site.insert(h, n);
+                self.loop_sites.push(super::LoopSite {
+                    site: n,
+                    offset: p.blocks[h].offset as u32,
+                });
+            }
+            self.marks = Some(Marks { uav, site });
+        }
         self.cur = self.s.entry;
         self.find_sections();
         self.inputs()?;
@@ -3134,7 +3252,14 @@ impl<'a> Lower<'a> {
             root_cbvs,
             root_srvs,
             table_cbv_srvs: std::mem::take(&mut self.s.table_cbv_srvs),
+            // Recorded here, from the same switch that decides the payload
+            // in `finish` and `container::psv`: whether the 256-byte batch
+            // payload, not the single stage's 4, is what this translation
+            // declares and reads. The host decides from this flag, not from
+            // a byte scan of the DXIL (`pipeline/host.rs`).
+            batch_payload: super::shader::batch_payload_of(self.s.mesh.is_some()),
             root_uavs,
+            loop_sites: std::mem::take(&mut self.loop_sites),
             code_table,
             #[cfg(test)]
             nonuniform_handles: self.s.nonuniform_handles,
@@ -3144,6 +3269,8 @@ impl<'a> Lower<'a> {
             group_barriers: self.group_barriers,
             #[cfg(test)]
             half_meets: self.half_meet_count,
+            #[cfg(test)]
+            mark_atomics: std::mem::take(&mut self.mark_atomics),
             #[cfg(test)]
             group_sync_blocks: self.group_sync_blocks,
             #[cfg(test)]
@@ -3574,6 +3701,15 @@ impl<'a> Lower<'a> {
     /// User-data dword `index`, loaded in the entry block.
     fn user_at(&mut self, index: u32) -> V {
         self.s.user_data = self.s.user_data.max(index + 1);
+        // A batch's amplification stage copies the record's block into the
+        // payload; the mesh shader reads it there instead of its root `b0`
+        // (`VICTORY_MESH_BATCH`, `shader.rs` `PAYLOAD_DWORDS`).
+        if self.s.mesh.is_some() && super::shader::mesh_batch() {
+            let entry = self.s.entry;
+            let payload = self.s.mesh_payload_ptr();
+            let field = self.s.m.field(entry, payload, index);
+            return self.s.m.load(entry, field);
+        }
         let h = match self.user_data {
             Some(h) => h,
             None => {
@@ -7818,8 +7954,95 @@ impl<'a> Lower<'a> {
         }
         let (slot, offset) =
             promoted_table_cbv(self.x.native, &self.scalar, self.x.p, load, first)?;
+        // A promoted constant buffer is a root descriptor (two dwords) in the
+        // host root signature; a table costs it none. When another promotion
+        // would pass the signature's 64 dwords, `D3D12SerializeVersionedRootSignature`
+        // refuses it and the host pipeline is dropped — with every draw that
+        // uses it. Refuse the promotion here instead and leave the constant
+        // in its table: a copied table entry reads forever, a root parameter
+        // the translated shader was built around cannot be taken away later.
+        if !self.promotion_fits(slot) {
+            LOADS[4].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            return None;
+        }
         note_table_cbv_srv(&mut self.s.table_cbv_srvs, slot, offset);
         Some(self.s.root_srv_handle(slot))
+    }
+
+    /// Whether one more promoted table constant buffer in `slot` keeps the
+    /// host root signature within its 64 dwords. A slot already promoted is
+    /// another word in one root parameter, not a new one.
+    fn promotion_fits(&self, slot: u8) -> bool {
+        if self.s.table_cbv_srvs.iter().any(|&(s, _)| s == slot) {
+            return true;
+        }
+        let (user_data, root_descriptors) = self.host_root_budget();
+        let promoted = self
+            .s
+            .table_cbv_srvs
+            .iter()
+            .map(|&(s, _)| s)
+            .collect::<HashSet<_>>()
+            .len() as u32;
+        // The amplification stage in front of a mesh pipeline is on the same
+        // root signature: its parameters must fit too, or the stage is
+        // dropped (single path) or the pipeline is refused (a batch, whose
+        // payload has no other writer) and every draw of it goes missing.
+        let reserve = if self.s.mesh.is_some() {
+            super::shader::launch_stage_dwords()
+        } else {
+            0
+        };
+        super::root_signature_dwords(user_data, root_descriptors, promoted + 1) + reserve
+            <= super::ROOT_SIGNATURE_DWORDS
+    }
+
+    /// The dwords the host root signature would take without promotion: the
+    /// console root layout's 32-bit constants and root descriptors (two
+    /// dwords each), plus the seven root views the host adds of its own
+    /// (strides, table strides, view addresses, memory, code table, faults,
+    /// meet) and the loop marker's (`u<SLOT_LOOPS>`, when this program is
+    /// marked). Every layout root is counted, used or not: an over-estimate
+    /// can only refuse a promotion that would have fit, never allow one that
+    /// does not.
+    fn host_root_budget(&self) -> (u32, u32) {
+        let first = self.user_first();
+        let (mut user_data, mut root_descriptors) = (0u32, 0u32);
+        for p in &self.x.native.layout {
+            match p.root {
+                RootType::Constants => {
+                    let end = u32::from(p.user_data).saturating_add(p.sgprs);
+                    user_data = user_data
+                        .saturating_add(end.saturating_sub(first).next_multiple_of(4));
+                }
+                RootType::Descriptor => root_descriptors = root_descriptors.saturating_add(1),
+                _ => {}
+            }
+        }
+        let marker = u32::from(self.marks.is_some());
+        (user_data, root_descriptors.saturating_add(7 + marker))
+    }
+
+    /// Whether the loop marker's root UAV (`u<SLOT_LOOPS>`, two dwords) still
+    /// fits the host root signature, counted as it will be once
+    /// [`Self::marks`] is set. A program whose signature is already at the
+    /// budget keeps its loops unmarked rather than lose its pipeline.
+    fn mark_fits(&self) -> bool {
+        let (user_data, root_descriptors) = self.host_root_budget();
+        let promoted = self
+            .s
+            .table_cbv_srvs
+            .iter()
+            .map(|&(s, _)| s)
+            .collect::<HashSet<_>>()
+            .len() as u32;
+        let reserve = if self.s.mesh.is_some() {
+            super::shader::launch_stage_dwords()
+        } else {
+            0
+        };
+        super::root_signature_dwords(user_data, root_descriptors + 1, promoted) + reserve
+            <= super::ROOT_SIGNATURE_DWORDS
     }
 
     /// Notes that a load of a table's constant buffer goes through its
@@ -8301,7 +8524,12 @@ impl<'a> Lower<'a> {
             .iter()
             .find(|u| u.user_data == rp.user_data)
             .map(|u| u.kind);
-        (kind == Some(ResourceType::Uav)).then(|| self.host_word(RootType::Other(USER_VIEW_BIAS), rp.slot, 0))
+        // Every root UAV, and under a batch every root SRV too: its table
+        // is one view of the whole copy, and the record's byte offset in it
+        // is the bias (`root_srv_table`).
+        let covered = kind == Some(ResourceType::Uav)
+            || (super::shader::mesh_batch() && kind == Some(ResourceType::Srv));
+        covered.then(|| self.host_word(RootType::Other(USER_VIEW_BIAS), rp.slot, 0))
     }
 
     /// The used-resource entry a descriptor loaded from a table falls in.
@@ -9830,8 +10058,12 @@ impl<'a> Lower<'a> {
             "v_permlane16_b32" | "v_permlanex16_b32" => {
                 // RDNA2 ISA 12.12: each nibble of {src2, src1} selects a lane
                 // in this row of 16, or the other row of the same 32-lane half.
-                // OP_SEL[0:1] are fetch-inactive and bound-control, not half selects.
-                if v.abs != 0 || v.neg != 0 || v.opsel & !3 != 0 {
+                // OP_SEL[0:1] are fetch-inactive and bound-control, not half selects;
+                // OP_SEL[3] is the destination's high 16-bit half, which a 32-bit
+                // permlane ignores (the title's batch cull sets it: `fi:1` comes out
+                // as opsel 9). Rejecting it refused the exact folded form of a shader
+                // whose other forms are approximate.
+                if v.abs != 0 || v.neg != 0 || v.opsel & !0b1011 != 0 {
                     return Err("permlane input modifiers");
                 }
                 self.cross_lane(false)?;
@@ -13662,8 +13894,11 @@ impl<'a> Lower<'a> {
             .map_or(self.x.p.blocks[b].offset, |i| i.machine.offset);
         let term = match self.x.st.exits[b] {
             LaneExit::Jump(t) if self.counters.contains_key(&t) && self.rpo[t] <= self.rpo[b] => {
-                let ok = self.count_iteration(t, pred::IULT);
+                let (ok, next) = self.count_iteration(t, pred::IULT);
                 let abort = self.abort_block();
+                // A lane that reaches the limit adds what it ran (one block
+                // of its own, so the count is in scope), then leaves.
+                let abort = self.limit_prelude(abort, t, next);
                 Term::CondBr(ok, self.block[t].expect("reachable"), abort)
             }
             LaneExit::Jump(t) => {
@@ -13697,20 +13932,53 @@ impl<'a> Lower<'a> {
                 // A back edge is taken only below the iteration limit.
                 let back =
                     |l: &Self, to: usize| l.counters.contains_key(&to) && l.rpo[to] <= l.rpo[b];
+                // The marker's count of this lane when this branch is the
+                // loop's latch: (iterations, limit exits, site).
+                let mut counted: Option<(V, V, u32)> = None;
                 // (No `xor` of a compare: a loop exit testing one hung the
                 // AMD driver.)
                 let cond = if back(self, taken) {
-                    let ok = self.count_iteration(taken, pred::IULT);
+                    let (ok, next) = self.count_iteration(taken, pred::IULT);
+                    if let Some(site) = self.mark_site(taken) {
+                        let (zero, one) = (self.s.m.i32(0), self.s.m.i32(1));
+                        let limited = self.s.m.select(self.cur, ok, zero, one);
+                        counted = Some((next, limited, site));
+                    }
                     self.s.m.bin(self.cur, Bin::And, cond, ok)
                 } else if back(self, not_taken) {
-                    let stop = self.count_iteration(not_taken, pred::IUGE);
+                    let (stop, next) = self.count_iteration(not_taken, pred::IUGE);
+                    if let Some(site) = self.mark_site(not_taken) {
+                        let (zero, one) = (self.s.m.i32(0), self.s.m.i32(1));
+                        let limited = self.s.m.select(self.cur, stop, one, zero);
+                        counted = Some((next, limited, site));
+                    }
                     self.s.m.bin(self.cur, Bin::Or, cond, stop)
                 } else {
                     cond
                 };
+                // A lane leaving the loop here adds what it ran: at the latch's
+                // exit edge, or (a loop that tests at its header) at the
+                // header's other edge.
+                let (mut flush_t, mut flush_f) = (None, None);
+                match counted {
+                    Some(flush) if back(self, taken) => flush_f = Some(flush),
+                    Some(flush) => flush_t = Some(flush),
+                    None => {
+                        if let Some(site) = self.mark_site(b) {
+                            let (phi, _) = self.counters[&b];
+                            let zero = self.s.m.i32(0);
+                            if self.leaves_loop(b, taken) {
+                                flush_t = Some((phi, zero, site));
+                            } else if self.leaves_loop(b, not_taken) {
+                                flush_f = Some((phi, zero, site));
+                            }
+                        }
+                    }
+                }
                 // Critical edges get a block of their own, so loops have
                 // dedicated exits and preheaders as DXC emits them.
-                let (t, f) = (self.edge(b, taken), self.edge(b, not_taken));
+                let t = self.edge_with_flush(b, taken, flush_t);
+                let f = self.edge_with_flush(b, not_taken, flush_f);
                 for (to, via) in [(taken, t), (not_taken, f)] {
                     if !back(self, to) {
                         // From an edge block, or from here.
@@ -13752,8 +14020,10 @@ impl<'a> Lower<'a> {
 
     /// A back edge to header `to` (a back edge keeps its block, no
     /// critical-edge block): the count goes up; the result compares it with
-    /// [`LOOP_LIMIT`] by `p` (below: go on; at or above: stop).
-    fn count_iteration(&mut self, to: usize, p: u8) -> V {
+    /// [`LOOP_LIMIT`] by `p` (below: go on; at or above: stop). Returns the
+    /// comparison and the count this iteration made (what the marker adds to
+    /// the loop's site).
+    fn count_iteration(&mut self, to: usize, p: u8) -> (V, V) {
         let c = self.cur;
         let (phi, _) = self.counters[&to];
         let one = self.s.m.i32(1);
@@ -13785,7 +14055,81 @@ impl<'a> Lower<'a> {
             .push((next, c));
         let over = self.s.m.cmp(c, p, next, limit);
         self.s.m.tag(over, Tag::Counter);
-        over
+        (over, next)
+    }
+
+    /// The marker's site for loop header `header`, when this program is
+    /// marked.
+    fn mark_site(&self, header: usize) -> Option<u32> {
+        self.marks.as_ref().and_then(|m| m.site.get(&header).copied())
+    }
+
+    /// Adds `iterations` to site `site`'s counter and `limited` to its limit
+    /// count, in `block`: two atomics on the root UAV at
+    /// [`super::shader::SLOT_LOOPS`]. Nothing without the marker.
+    fn mark_add(&mut self, block: usize, site: u32, iterations: V, limited: V) {
+        let Some(uav) = self.marks.as_ref().map(|m| m.uav) else {
+            return;
+        };
+        let i32t = self.s.t.i32;
+        let zero = self.s.m.i32(0);
+        let iu = self.s.m.undef(i32t);
+        for (_limit, at, value) in [(false, site * 8, iterations), (true, site * 8 + 4, limited)] {
+            let at = self.s.m.i32(at);
+            self.s.op(
+                block,
+                "atomicBinOp.i32",
+                Attr::NoUnwind,
+                i32t,
+                78,
+                &[uav, zero, at, iu, iu, value],
+            );
+            #[cfg(test)]
+            self.mark_atomics.push((site, _limit, block));
+        }
+    }
+
+    /// The block the edge from `from` to `to` goes through, with the marker's
+    /// count of this lane added when `flush` names it: (iterations, limit
+    /// exits, site). The block has one predecessor, so what it adds is in
+    /// scope; it is what [`Self::edges`] says the edge's block is, so the
+    /// joins of the target name it.
+    fn edge_with_flush(&mut self, from: usize, to: usize, flush: Option<(V, V, u32)>) -> usize {
+        let target = self.block[to].expect("reachable");
+        let Some((iterations, limited, site)) = flush else {
+            return self.edge(from, to);
+        };
+        let b = self.s.m.new_block();
+        self.mark_add(b, site, iterations, limited);
+        self.s.m.terminate(b, Term::Br(target));
+        self.edges.insert((from, to), b);
+        b
+    }
+
+    /// The block a lane stopped by the iteration limit leaves through: one of
+    /// its own that adds what it ran before `abort` (one predecessor, so the
+    /// count is in scope), or `abort` itself without the marker.
+    fn limit_prelude(&mut self, abort: usize, header: usize, next: V) -> usize {
+        let Some(site) = self.marks.as_ref().and_then(|m| m.site.get(&header).copied()) else {
+            return abort;
+        };
+        let b = self.s.m.new_block();
+        let one = self.s.m.i32(1);
+        self.mark_add(b, site, next, one);
+        self.s.m.terminate(b, Term::Br(abort));
+        b
+    }
+
+    /// Whether `to` is outside the natural loop whose header is `header`
+    /// ([`loop_blocks`]): an edge out of the loop, where the marker adds what
+    /// the lane ran.
+    fn leaves_loop(&mut self, header: usize, to: usize) -> bool {
+        if !self.loops.contains_key(&header) {
+            let (p, st) = (self.x.p, self.x.st);
+            let set = loop_blocks(p, st, &self.rpo, header);
+            self.loops.insert(header, set);
+        }
+        !self.loops[&header].contains(&to)
     }
 
     /// The block a lane stopped by [`LOOP_LIMIT`] leaves through.

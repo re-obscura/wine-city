@@ -51,7 +51,7 @@ lld-link -out:membench.exe membench.obj \
 
 `shaders.h` embeds the compiled shaders; `shaders/` holds their HLSL sources
 and the prebuilt `.cso` blobs (SM 6.6, built with `dxc -T cs_6_6`). Editing an
-HLSL file means rebuilding it and re-embedding the bytes in `shaders.h`.
+HLSL file means translating it and re-embedding the bytes in `shaders.h`.
 
 ## Run
 

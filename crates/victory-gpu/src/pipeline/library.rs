@@ -569,6 +569,9 @@ pub(crate) fn pipeline(
     let wide = HSTRING::from(name);
     let Some(library) = library() else {
         MADE.fetch_add(1, Ordering::Relaxed);
+        // (Local, from VIctory-NVIDIA 79952807.) A compile: draws waiting for
+        // it wait no more (`make::compile_begins`).
+        super::make::compile_begins();
         return create();
     };
     let began = std::time::Instant::now();
@@ -600,7 +603,10 @@ pub(crate) fn pipeline(
     } else {
         refused.to_string()
     };
-    // Compiled outside any lock: compiles take up to seconds.
+    // Compiled outside any lock: compiles take up to seconds. Draws waiting
+    // for it wait no more (`make::compile_begins`; local, from
+    // VIctory-NVIDIA 79952807).
+    super::make::compile_begins();
     let pso = {
         let _call = call("make", name);
         create()?

@@ -193,7 +193,9 @@ pub(super) fn build_compute_shader(
         root_cbvs: lowered.root_cbvs,
         root_srvs: lowered.root_srvs,
         table_cbv_srvs: Vec::new(),
+        batch_payload: false,
         root_uavs: lowered.root_uavs,
+        loop_sites: lowered.loop_sites,
         root_indexed_views: res.root_indexed_views.clone(),
         code_table: Vec::new(),
     };

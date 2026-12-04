@@ -468,3 +468,172 @@ fn what_landing_costs() {
         busy.store(false, Ordering::Relaxed);
     });
 }
+
+/// The pages put in whole are counted for the process ([`whole_landed`]):
+/// the tests that read the count take the lock, and none of them counts
+/// another's.
+static LAND_PAGES: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// `len` bytes of the title's at `title`, as `fill` (a write of the title's:
+/// the guard is opened first, as the runtime does before one).
+fn title_written(title: &Title, fill: u8) {
+    crate::watch::writing(title.at, title.len);
+    // SAFETY: inside the view, after the guard was opened.
+    unsafe { std::ptr::write_bytes(title.at as *mut u8, fill, title.len) };
+}
+
+/// A copy of the title's `len` bytes at `title`, its CPU's side `held`, taken
+/// as the refreshes take it (`Shadow::update`): its pages are guarded clean
+/// and noted as taken at the asking that did it.
+fn taken_copy(title: &Title, held: &mut [u8]) -> std::sync::Arc<crate::shadow::Shadow> {
+    // (The guards first, and the title's own writes noted: a refresh of view
+    // memory copies whole where nothing of it is guarded yet.)
+    assert!(crate::watch::writes(title.at, title.at + title.len, true).is_some(), "the view");
+    let copy = crate::shadow::Shadow::unbacked(title.at as u64, held.as_mut_ptr(), held.len() as u64, false);
+    copy.update(title.at, held.len());
+    copy
+}
+
+/// The bytes of `[at, at + len)` as the title has them.
+fn title_bytes(at: usize, len: usize) -> Vec<u8> {
+    // SAFETY: inside the view.
+    unsafe { std::slice::from_raw_parts(at as *const u8, len) }.to_vec()
+}
+
+/// A page of 4 KiB nothing but shaders wrote since the copy took it goes into
+/// title memory and into the copy whole, with one copy each (VICTORY_LAND_PAGES).
+#[test]
+fn a_page_only_shaders_wrote_goes_in_whole() {
+    let _one = LAND_PAGES.lock().unwrap_or_else(|e| e.into_inner());
+    assert!(crate::safecopy::on());
+    const N: usize = PAGE;
+    let title = Title::new(N);
+    title_written(&title, 0x11);
+    let mut held = vec![0u8; N];
+    let copy = taken_copy(&title, &mut held);
+    assert_eq!(held, vec![0x11u8; N], "the copy took the title's bytes");
+    let now: Vec<u8> = (0..N).map(|i| (i as u8) ^ 0x5A).collect();
+    let before = whole_landed();
+    let mut notes = Notes::default();
+    // SAFETY: vectors of `N` bytes, the page there.
+    let put = unsafe { piece_pages(title.at, now.as_ptr(), held.as_mut_ptr(), &[(0, N)], true, &mut notes, &*copy) };
+    notes.flush();
+    assert_eq!(whole_landed() - before, 1, "one page put in whole");
+    assert_eq!(put, N as u64, "all of it put");
+    assert_eq!(title_bytes(title.at, N), now, "the card's bytes are in title memory");
+    assert_eq!(held, now, "and in the copy's side");
+}
+
+/// A page the title wrote after the copy took it keeps the exact path: the
+/// dword it wrote stands, and the shaders' bytes that are not over it are put.
+#[test]
+fn a_page_the_title_wrote_lands_by_dwords() {
+    let _one = LAND_PAGES.lock().unwrap_or_else(|e| e.into_inner());
+    assert!(crate::safecopy::on());
+    const N: usize = PAGE;
+    let title = Title::new(N);
+    title_written(&title, 0x11);
+    let mut held = vec![0u8; N];
+    let copy = taken_copy(&title, &mut held);
+    // The title's own write after the copy took it, and an asking that notes
+    // it (the refresh before the flight does).
+    crate::watch::writing(title.at, N);
+    // SAFETY: inside the view.
+    unsafe { std::ptr::write_bytes((title.at + 64) as *mut u8, 0x99, 4) };
+    assert!(crate::watch::writes(title.at, title.at + N, true).is_some(), "the view");
+    // Shaders wrote the page, but not there: the card's bytes are the ones
+    // the copy holds.
+    let mut now = vec![0x22u8; N];
+    now[64..68].fill(0x11);
+    let before = whole_landed();
+    let mut notes = Notes::default();
+    // SAFETY: as above.
+    let put = unsafe { piece_pages(title.at, now.as_ptr(), held.as_mut_ptr(), &[(0, N)], true, &mut notes, &*copy) };
+    notes.flush();
+    assert_eq!(whole_landed(), before, "not put in whole");
+    assert!(put > 0, "the shaders' bytes are put");
+    let title = title_bytes(title.at, N);
+    assert_eq!(title[64..68], [0x99u8; 4], "the title's dword stands");
+    assert_eq!(title[0], 0x22, "and the shaders' byte beside it is in");
+    assert_eq!(held[64..68], [0x11u8; 4], "the copy's side keeps what it held there");
+    assert_eq!(held[0], 0x22);
+}
+
+/// The pages of a piece are taken one by one: the whole ones in, the one that
+/// differs in part only by its dwords, and the one with no new byte left as
+/// it is.
+#[test]
+fn whole_pages_are_taken_a_page_at_a_time() {
+    let _one = LAND_PAGES.lock().unwrap_or_else(|e| e.into_inner());
+    assert!(crate::safecopy::on());
+    const PAGES: usize = 3;
+    const N: usize = PAGES * PAGE;
+    let title = Title::new(N);
+    title_written(&title, 0x33);
+    let mut held = vec![0u8; N];
+    let copy = taken_copy(&title, &mut held);
+    let mut now = vec![0x33u8; N];
+    now[0..8].fill(0x44);
+    now[PAGE..PAGE + 4].fill(0x55);
+    let before = whole_landed();
+    let mut notes = Notes::default();
+    // SAFETY: vectors of `N` bytes over the three pages.
+    unsafe { piece_pages(title.at, now.as_ptr(), held.as_mut_ptr(), &[(0, N)], true, &mut notes, &*copy) };
+    notes.flush();
+    assert_eq!(whole_landed() - before, 2, "the two pages with a new byte");
+    assert_eq!(title_bytes(title.at, N), now, "each page has what the card holds");
+    assert_eq!(held, now);
+    // A part of a page, not the page: the merge, as before.
+    let before = whole_landed();
+    let mut now = vec![0x33u8; N];
+    now[100..104].fill(0x66);
+    let mut notes = Notes::default();
+    // SAFETY: as above.
+    unsafe { piece_pages(title.at, now.as_ptr(), held.as_mut_ptr(), &[(0, 100)], true, &mut notes, &*copy) };
+    notes.flush();
+    assert_eq!(whole_landed(), before, "no whole page");
+    assert_eq!(title_bytes(title.at, 100), now[..100]);
+    // Nothing new: nothing is written at all.
+    let before = whole_landed();
+    let mut notes = Notes::default();
+    let was = title_bytes(title.at, N);
+    let same = was.clone();
+    let mut held_now = held.clone();
+    // SAFETY: as above.
+    unsafe { piece_pages(title.at, same.as_ptr(), held_now.as_mut_ptr(), &[(0, N)], true, &mut notes, &*copy) };
+    notes.flush();
+    assert_eq!(whole_landed(), before, "nothing new");
+    assert_eq!(title_bytes(title.at, N), was, "and nothing written");
+}
+
+/// A page another piece of the job landed in first keeps the exact path: a
+/// copy over the whole page would put the earlier landing's bytes back to
+/// what the second copy holds of them.
+#[test]
+fn a_page_landed_already_keeps_the_exact_path() {
+    let _one = LAND_PAGES.lock().unwrap_or_else(|e| e.into_inner());
+    assert!(crate::safecopy::on());
+    const N: usize = PAGE;
+    let title = Title::new(N);
+    title_written(&title, 0x11);
+    let mut held = vec![0u8; N];
+    let copy = taken_copy(&title, &mut held);
+    let mut notes = Notes::default();
+    let first = vec![0x22u8; N];
+    let before = whole_landed();
+    // SAFETY: vectors of `N` bytes, the page there.
+    unsafe { piece_pages(title.at, first.as_ptr(), held.as_mut_ptr(), &[(0, N)], true, &mut notes, &*copy) };
+    assert_eq!(whole_landed() - before, 1, "the first put it in whole");
+    let mut second = first.clone();
+    second[128..132].fill(0x77);
+    let before = whole_landed();
+    // SAFETY: as above.
+    let put = unsafe { piece_pages(title.at, second.as_ptr(), held.as_mut_ptr(), &[(0, N)], true, &mut notes, &*copy) };
+    assert_eq!(whole_landed(), before, "the second did not");
+    assert_eq!(put, 4, "only the dword the card wrote");
+    let title = title_bytes(title.at, N);
+    assert_eq!(title[128..132], [0x77u8; 4]);
+    assert_eq!(title[0], 0x22, "what the first landing put there stands");
+    assert_eq!(held, second);
+}
+

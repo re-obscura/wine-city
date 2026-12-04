@@ -116,6 +116,17 @@ fn translator() -> &'static [u8] {
             }
             bytes.push(0);
         }
+        // The loop marker (`VICTORY_LOOP_MARK`): only a diagnostics build
+        // reads it, and only then does it change a translation, so a release
+        // run's key stays the one it was (its entries keep hitting).
+        #[cfg(feature = "diagnostics")]
+        {
+            bytes.extend_from_slice(b"VICTORY_LOOP_MARK=");
+            if let Some(value) = std::env::var_os("VICTORY_LOOP_MARK") {
+                bytes.extend_from_slice(value.as_encoded_bytes());
+            }
+            bytes.push(0);
+        }
         // The defrag translation and LDS flag-region lowering are both
         // enabled unless their switch is exactly "0".
         for name in ["VICTORY_DEFRAG", "VICTORY_LDS_FLAGS"] {
@@ -188,6 +199,24 @@ fn translator() -> &'static [u8] {
         if crate::launch::on() {
             bytes.extend_from_slice(b"VICTORY_MESH_LAUNCH=1");
         }
+        // A batch (`VICTORY_MESH_BATCH=1`) changes what a translated mesh
+        // shader reads: its user data comes from the amplification stage's
+        // payload, not its root `b0`, and its root views are biased by the
+        // whole copy. Only when on, so the translations cached without it
+        // keep their key; a batch that shared the key above would run the
+        // stage over shaders that read `b0` (the picture of the first wave:
+        // one draw's constants for every draw of the run).
+        //
+        // The number is an epoch: `=2` after the payload detector was
+        // replaced by the translator's structural flag
+        // (`HostShader::batch_payload`, `pipeline/host.rs`): a batch's
+        // translation is recognisable from the entry itself instead of a
+        // byte scan that found no shader. Entries written under `=1` were
+        // made while a batch's pipelines ran without the stage; they are not
+        // served to it.
+        if crate::launch::batch() {
+            bytes.extend_from_slice(b"VICTORY_MESH_BATCH=2");
+        }
         bytes
     })
 }
@@ -226,6 +255,9 @@ pub fn prewarm(container: &[u8]) -> Result<bool, String> {
 /// there is one.
 pub(crate) fn host_shader(container: &[u8]) -> Result<HostShader, String> {
     let translate = |c: &[u8]| {
+        // Not in the translations on disk: up to half a second here.
+        #[cfg(windows)]
+        crate::pipeline::translation_begins();
         let hash = blake3::hash(c).to_hex();
         victory_shader::emit::with_shader(&hash[..16], || victory_shader::emit::translate(c))
             .inspect(|shader| {
@@ -298,6 +330,13 @@ fn cached(
 }
 
 const MAGIC: &[u8; 4] = b"VSH1";
+/// The word a batch translation's record carries before its constant table
+/// and payload flag: a code-table length can never be this (4 GiB of dwords),
+/// so it tells the flagged form from the older, table-only tail.
+const BATCH_ENTRY: u32 = u32::MAX;
+/// The word a marked translation's record carries before its loop sites, for
+/// the same reason: no table length, and no batch flag, is this.
+const LOOP_ENTRY: u32 = u32::MAX - 1;
 const STAGES: [HwStage; 8] = [
     HwStage::Ls,
     HwStage::Hs,
@@ -397,12 +436,36 @@ fn encode(s: &HostShader) -> Vec<u8> {
         word(&mut out, u32::from(slot));
         word(&mut out, offset);
     }
-    // Last, and only when there is one: entries written before the constant
-    // table's root SRV form still read.
-    if !s.code_table.is_empty() {
+    // A batch translation's record carries its payload flag after the
+    // constant table, under a sentinel no code-table length can be (a table
+    // is far under 4 GiB). A single-path or other entry is written exactly
+    // as before, byte for byte: its constant table is optional and ends the
+    // record, and the flag is simply absent (false). The sentinel is what
+    // tells the two apart: the table's length itself cannot.
+    if s.batch_payload {
+        word(&mut out, BATCH_ENTRY);
         word(&mut out, s.code_table.len() as u32);
         for &v in &s.code_table {
             word(&mut out, v);
+        }
+        word(&mut out, 1);
+    } else if !s.code_table.is_empty() {
+        // Last, and only when there is one: entries written before the
+        // constant table's root SRV form still read.
+        word(&mut out, s.code_table.len() as u32);
+        for &v in &s.code_table {
+            word(&mut out, v);
+        }
+    }
+    // The loop marker's sites (`VICTORY_LOOP_MARK`), last and only when the
+    // translation has them: an entry marked with no loop, or a run without
+    // the switch, is written exactly as before.
+    if !s.loop_sites.is_empty() {
+        word(&mut out, LOOP_ENTRY);
+        word(&mut out, s.loop_sites.len() as u32);
+        for site in &s.loop_sites {
+            word(&mut out, site.site);
+            word(&mut out, site.offset);
         }
     }
     out
@@ -487,19 +550,60 @@ fn decode(bytes: &[u8]) -> Option<HostShader> {
         // host would bind none there (the title crashed within minutes).
         return None;
     }
-    // A record written before the constant table was kept ends here.
+    // The constant table and the batch's payload flag, if the record has
+    // them. A batch entry starts with `BATCH_ENTRY` (no table length can be
+    // that), then the table's length (possibly 0) and words, then the flag;
+    // an older or single-path entry starts with the table's length when it
+    // has one, and ends here when it does not (the single path).
     let mut code_table = Vec::new();
-    if !r.0.is_empty() {
+    let mut batch_payload = false;
+    let next = r
+        .0
+        .get(..4)
+        .map(|w| u32::from_le_bytes(w.try_into().expect("four bytes")));
+    if next == Some(BATCH_ENTRY) {
+        r.take(4)?;
+        let n = r.word()? as usize;
+        code_table = Vec::with_capacity(n.min(1 << 16));
+        for _ in 0..n {
+            code_table.push(r.word()?);
+        }
+        batch_payload = r.word()? != 0;
+    } else if !r.0.is_empty() && next != Some(LOOP_ENTRY) {
+        // A record written before the flag: the word is the table's length.
+        // (A marked translation with no table starts with its loop sites.)
         let n = r.word()? as usize;
         code_table = Vec::with_capacity(n.min(1 << 16));
         for _ in 0..n {
             code_table.push(r.word()?);
         }
     }
+    // The loop marker's sites (`VICTORY_LOOP_MARK`), after everything else
+    // and only in a marked translation.
+    let mut loop_sites = Vec::new();
+    let next = r
+        .0
+        .get(..4)
+        .map(|w| u32::from_le_bytes(w.try_into().expect("four bytes")));
+    if next == Some(LOOP_ENTRY) {
+        r.take(4)?;
+        let n = r.word()? as usize;
+        if n > 1 << 16 {
+            return None;
+        }
+        loop_sites = Vec::with_capacity(n);
+        for _ in 0..n {
+            loop_sites.push(victory_shader::emit::LoopSite {
+                site: r.word()?,
+                offset: r.word()?,
+            });
+        }
+    }
     r.0.is_empty().then_some(HostShader {
         stage,
         dxil,
         user_data,
+        batch_payload,
         samplers,
         static_samplers,
         root_cbvs,
@@ -508,6 +612,7 @@ fn decode(bytes: &[u8]) -> Option<HostShader> {
         table_cbv_srvs,
         root_indexed_views,
         code_table,
+        loop_sites,
     })
 }
 
@@ -535,7 +640,9 @@ mod tests {
             root_cbvs: vec![2],
             root_srvs: vec![0, 3],
             root_uavs: vec![1],
+            loop_sites: Vec::new(),
             table_cbv_srvs: Vec::new(),
+            batch_payload: false,
             root_indexed_views: vec![RootIndexedView {
                 table_slot: 1,
                 constant_slot: 2,
@@ -652,5 +759,61 @@ mod tests {
         assert!(encode(&shader()).len() > bytes.len(), "the table is in the entry");
         // Whatever follows the record is not the table's.
         assert_eq!(decode(&[bytes.as_slice(), &[1, 2, 3]].concat()), None);
+    }
+
+    /// The batch's payload flag survives the cache, with or without a
+    /// constant table; a single-path entry is still the record older builds
+    /// wrote (no sentinel, no flag) and decodes as the single path, so a
+    /// stale batch translation is never mistaken for one that reads the
+    /// payload.
+    #[test]
+    fn the_batch_payload_flag_round_trips_and_single_entries_stay_unchanged() {
+        let mut batch = shader();
+        batch.batch_payload = true;
+        assert_eq!(decode(&encode(&batch)), Some(batch.clone()));
+        // A batch entry with no constant table: the sentinel keeps its flag
+        // from reading as a table length.
+        batch.code_table.clear();
+        assert_eq!(decode(&encode(&batch)), Some(batch));
+        // A single-path entry has neither sentinel nor flag.
+        let single = encode(&shader());
+        assert!(
+            decode(&single).is_some_and(|s| !s.batch_payload),
+            "a single-path entry decodes as the single path"
+        );
+        let mut old = shader();
+        old.code_table.clear();
+        let old = encode(&old);
+        assert!(old.len() < single.len(), "no sentinel, no table: the old record");
+        assert_eq!(decode(&old).map(|s| s.batch_payload), Some(false));
+    }
+
+    /// The loop marker's sites (`VICTORY_LOOP_MARK`) survive the cache: with
+    /// and without a constant table, and after the batch's flag. An entry of
+    /// a run without the switch stays the record older builds wrote.
+    #[test]
+    fn the_loop_markers_sites_round_trip() {
+        let mut marked = shader();
+        marked.loop_sites = vec![
+            victory_shader::emit::LoopSite {
+                site: 0,
+                offset: 0x1f4,
+            },
+            victory_shader::emit::LoopSite {
+                site: 1,
+                offset: 0x2a8,
+            },
+        ];
+        assert_eq!(decode(&encode(&marked)), Some(marked.clone()));
+        // No constant table: the sites' sentinel keeps them from reading as
+        // a table length.
+        marked.code_table.clear();
+        assert_eq!(decode(&encode(&marked)), Some(marked.clone()));
+        // After the batch's flag too.
+        marked.batch_payload = true;
+        assert_eq!(decode(&encode(&marked)), Some(marked.clone()));
+        // A translation without the marker is written as before.
+        assert!(encode(&shader()).len() < encode(&marked).len());
+        assert_eq!(decode(&encode(&shader())).map(|s| s.loop_sites), Some(Vec::new()));
     }
 }

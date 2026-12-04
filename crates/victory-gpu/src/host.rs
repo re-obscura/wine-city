@@ -7523,7 +7523,6 @@ impl Host {
         if flush_beside::wanted(&batch, !pending_preludes.is_empty()) {
             stage.next("submit: the last refreshes beside the preludes");
             flush_beside::run(&mut batch, &pending_preludes, &mut lists, &mut firsts);
-            crate::watch::ask_once_end();
         } else {
             batch.fill();
             stage.next("submit: the last refreshes");
@@ -7538,7 +7537,6 @@ impl Host {
                         .collect(),
                 );
             }
-            crate::watch::ask_once_end();
         }
         // Where the title's lists end: `VICTORY_GPU_STAMPS` puts a tick
         // there, before the lists of ours that follow them.
@@ -7547,6 +7545,7 @@ impl Host {
         // after the refreshes of this submission, before the sends up, and
         // whether or not this submission touched the copy at all.
         crate::shadow::put_late_all();
+        crate::watch::ask_once_end();
         #[cfg(feature = "diagnostics")]
         split.part(2);
         stage.next("submit: snapshots");

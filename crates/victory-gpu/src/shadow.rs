@@ -7019,6 +7019,11 @@ pub(crate) fn dma_section_gone(section: usize) -> u64 {
 /// The end of the allocation holding `at` (the `VirtualAlloc` it lies in).
 fn allocation_end(at: usize) -> usize {
     use windows_sys::Win32::System::Memory::{MEMORY_BASIC_INFORMATION, VirtualQuery};
+    // A sub-allotment of the write-watch arena is one allocation to the
+    // title, whatever the arena around it holds.
+    if let Some(end) = crate::title_arena::allotment_end(at) {
+        return end;
+    }
     let ask = |address: usize| {
         // SAFETY: plain data filled in by the query.
         let mut info: MEMORY_BASIC_INFORMATION = unsafe { std::mem::zeroed() };

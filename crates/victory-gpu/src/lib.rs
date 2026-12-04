@@ -110,6 +110,8 @@ pub mod titlewrite;
 #[cfg(windows)]
 mod upload;
 #[cfg(windows)]
+pub mod title_arena;
+#[cfg(windows)]
 mod watch;
 #[cfg(windows)]
 mod texback;

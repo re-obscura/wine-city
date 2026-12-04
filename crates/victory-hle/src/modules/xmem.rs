@@ -17,8 +17,8 @@ use windows_sys::Win32::Foundation::{
     CloseHandle, ERROR_COMMITMENT_LIMIT, HANDLE, INVALID_HANDLE_VALUE,
 };
 use windows_sys::Win32::System::Memory::{
-    CreateFileMappingW, MEM_ADDRESS_REQUIREMENTS, MEM_COMMIT, MEM_EXTENDED_PARAMETER,
-    MEM_PRESERVE_PLACEHOLDER, MEM_RELEASE, MEM_REPLACE_PLACEHOLDER, MEM_RESERVE,
+    CreateFileMappingW, MEM_ADDRESS_REQUIREMENTS, MEM_COMMIT, MEM_DECOMMIT,
+    MEM_EXTENDED_PARAMETER, MEM_PRESERVE_PLACEHOLDER, MEM_RELEASE, MEM_REPLACE_PLACEHOLDER, MEM_RESERVE,
     MEM_RESERVE_PLACEHOLDER, MEMORY_BASIC_INFORMATION, MEMORY_MAPPED_VIEW_ADDRESS, MapViewOfFile3,
     MemExtendedParameterAddressRequirements, PAGE_NOACCESS, PAGE_READWRITE, SEC_COMMIT,
     SEC_RESERVE, UnmapViewOfFile2, VirtualAlloc, VirtualAlloc2, VirtualFree, VirtualQueryEx,
@@ -31,6 +31,8 @@ use windows_sys::Win32::System::Threading::GetCurrentProcess;
 use windows_sys::core::BOOL;
 
 use crate::{HleModule, hle_export};
+
+mod arena;
 
 const MIB: usize = 1 << 20;
 
@@ -233,23 +235,57 @@ pub extern "system" fn XMemVirtualAlloc(
             kind |= MEM_WRITE_WATCH;
         }
     }
+    let watched = kind & MEM_WRITE_WATCH != 0;
+    // A watched reservation of the title's is cut from one big write-watched
+    // reservation of ours (`VICTORY_WATCH_ARENA=1`): its sub-allotments share
+    // an `AllocationBase`, so the kernel answers a range across them in one
+    // call. Placeholders, fixed addresses and requests the arena cannot serve
+    // go to the system as before.
+    let carved = if watched && !placeholder {
+        arena::alloc(
+            size,
+            requirements.Alignment,
+            flags & ADDRESS_32BIT != 0,
+            kind & MEM_COMMIT != 0,
+            protect,
+        )
+    } else {
+        None
+    };
     // SAFETY: the title's own arguments, cleaned of console bits; the
     // parameter points at `requirements`, which outlives the call.
-    let at = unsafe {
-        VirtualAlloc2(
-            GetCurrentProcess(),
-            base,
-            size,
-            kind,
-            protect,
-            if constrained {
-                &mut parameter
-            } else {
-                std::ptr::null_mut()
-            },
-            constrained.into(),
-        )
+    let at = match carved {
+        Some(at) => at,
+        None => unsafe {
+            VirtualAlloc2(
+                GetCurrentProcess(),
+                base,
+                size,
+                kind,
+                protect,
+                if constrained {
+                    &mut parameter
+                } else {
+                    std::ptr::null_mut()
+                },
+                constrained.into(),
+            )
+        },
     };
+    // For the census (`VICTORY_WATCH_CENSUS=1`; nothing runs without it).
+    {
+        use victory_gpu::title_arena::AllocKind;
+        let what = if asked & MEM_REPLACE_PLACEHOLDER != 0 {
+            AllocKind::Replace
+        } else if placeholder || kind & MEM_RESERVE_PLACEHOLDER != 0 {
+            AllocKind::Placeholder
+        } else if kind & MEM_COMMIT != 0 {
+            AllocKind::Commit
+        } else {
+            AllocKind::Reserve
+        };
+        victory_gpu::title_arena::call(what, at as usize, size, kind, asked, watched);
+    }
     if at.is_null() {
         let error = std::io::Error::last_os_error();
         if kind & MEM_COMMIT != 0 {
@@ -352,6 +388,15 @@ pub extern "system" fn XMemVirtualQuery(
             return 0;
         }
         let info = &mut *out;
+        // A sub-allotment of the write-watch arena is one allocation to the
+        // title, not the arena around it (which is one `AllocationBase` for
+        // the write watch's sake): the query answers what the title asked
+        // for. With the arena off the map is empty and nothing changes.
+        if let Some((base, len)) = victory_gpu::title_arena::allotment(address as usize) {
+            info.host.BaseAddress = base as *mut c_void;
+            info.host.AllocationBase = base as *mut c_void;
+            info.host.RegionSize = len;
+        }
         info.flags = if info.host.State == MEM_COMMIT {
             GRAPHICS
         } else {
@@ -479,6 +524,10 @@ pub extern "system" fn XMemFreeDefault(address: *mut c_void, attributes: u64) {
     // whole reservation, or a header-prefixed block.
     unsafe {
         if attributes & ALLOC_32BIT != 0 {
+            victory_gpu::title_arena::freed(address as usize, 0, victory_gpu::title_arena::FreeVia::XMemFree);
+            if arena::release(address as usize) {
+                return;
+            }
             VirtualFree(address, 0, MEM_RELEASE);
             return;
         }
@@ -2158,6 +2207,16 @@ extern "system" fn title_virtual_free(address: *mut c_void, size: usize, kind: u
         // memory's the moment it is free.
         victory_gpu::title_memory_gpu_released(address as usize, size);
         victory_gpu::title_memory_freed(address as usize, size);
+        victory_gpu::title_arena::freed(address as usize, size, victory_gpu::title_arena::FreeVia::VirtualFree);
+    }
+    // A sub-allotment of the write-watch arena: a release gives it back to
+    // the arena (which stays), a decommit takes its pages. The kernel cannot
+    // do either on a range of a reservation it did not make.
+    if kind & MEM_RELEASE != 0 && arena::release(address as usize) {
+        return 1;
+    }
+    if kind & MEM_DECOMMIT != 0 && arena::own(address as usize) {
+        return arena::decommit(address as usize, size).into();
     }
     // SAFETY: the title's own arguments.
     unsafe { VirtualFree(address, size, kind) }
@@ -2213,6 +2272,46 @@ mod tests {
         let p = XMemAlloc(4096, ALLOC_32BIT);
         assert!(!p.is_null() && (p as usize) < 1 << 32);
         XMemFree(p, ALLOC_32BIT);
+    }
+
+    #[test]
+    fn an_arena_allotment_is_one_allocation_to_the_title() {
+        // The arena's switch is forced on for this thread only: the tests
+        // beside this one keep the byte-for-byte path.
+        arena::test_on(true);
+        let p = XMemVirtualAlloc(std::ptr::null_mut(), 0x30000, MEM_RESERVE | MEM_COMMIT, GRAPHICS, PAGE_READWRITE);
+        assert!(!p.is_null());
+        // Committed, and zeroed as a fresh commit of the system's would be.
+        // SAFETY: our allotment, committed.
+        unsafe {
+            assert_eq!((p as *const u8).read(), 0);
+            (p as *mut u8).write(0x5a);
+        }
+        let info = query(p);
+        assert_eq!(info.host.State, MEM_COMMIT);
+        assert_eq!(info.host.BaseAddress as usize, p as usize);
+        assert_eq!(info.host.AllocationBase as usize, p as usize, "the allotment, not the arena");
+        assert_eq!(info.host.RegionSize, 0x30000);
+        assert_eq!(info.host.Protect, PAGE_READWRITE);
+        // The title's own VirtualFree releases it to the arena's free list;
+        // the next request is the same address, and the pages are zeroed.
+        assert_eq!(title_virtual_free(p, 0, MEM_RELEASE), 1);
+        let next = XMemVirtualAlloc(std::ptr::null_mut(), 0x30000, MEM_RESERVE | MEM_COMMIT, GRAPHICS, PAGE_READWRITE);
+        assert_eq!(next, p, "the arena hands it out again");
+        // SAFETY: our allotment, committed.
+        unsafe { assert_eq!((next as *const u8).read(), 0, "fresh memory is zeroed") };
+        assert_eq!(title_virtual_free(next, 0, MEM_RELEASE), 1);
+        arena::test_on(false);
+    }
+
+    #[test]
+    fn with_the_arena_off_an_allocation_is_its_own() {
+        arena::test_on(false);
+        let p = XMemVirtualAlloc(std::ptr::null_mut(), 0x20000, MEM_RESERVE | MEM_COMMIT, GRAPHICS, PAGE_READWRITE);
+        assert!(!p.is_null());
+        assert_eq!(query(p).host.AllocationBase as usize, p as usize);
+        // SAFETY: our own reservation.
+        assert_ne!(unsafe { VirtualFree(p, 0, MEM_RELEASE) }, 0);
     }
 
     #[test]

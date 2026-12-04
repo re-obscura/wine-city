@@ -650,6 +650,7 @@ pub(crate) fn skip_line(frames: f64) {
     ask_tune_line(frames);
     protect_line(frames);
     ask_log_line(frames);
+    crate::title_arena::census_line(frames);
     let [left, saved]: [u64; 2] = std::array::from_fn(|i| SKIPPED[i].swap(0, Relaxed));
     let [made, _cost]: [u64; 2] = [0, 1].map(|i| TAKEN[i].swap(0, Relaxed));
     let away = TOOK_AWAY.swap(0, Relaxed);
@@ -1933,6 +1934,7 @@ pub(crate) fn ask_once_at(ranges: &[(usize, usize)], why: Ask) {
     if !once() {
         return;
     }
+    crate::title_arena::sample(ranges);
     let began = skip_asks().then(std::time::Instant::now);
     let at = ask_log().then(std::time::Instant::now);
     // A submission whose asking would find what the last one did, and
@@ -5134,6 +5136,11 @@ pub fn title_memory_freed(at: usize, len: usize) {
 /// The end of the allocation at `at`, if `inside` lies in it; else `at`.
 fn allocation_end(at: usize, inside: usize) -> usize {
     use windows_sys::Win32::System::Memory::{MEMORY_BASIC_INFORMATION, VirtualQuery};
+    // A sub-allotment of the write-watch arena is one allocation to the
+    // title, whatever the arena around it holds.
+    if let Some(end) = crate::title_arena::allotment_end(at) {
+        return end;
+    }
     let ask = |address: usize| {
         // SAFETY: plain data filled in by the query.
         let mut info: MEMORY_BASIC_INFORMATION = unsafe { std::mem::zeroed() };

@@ -5145,6 +5145,7 @@ pub(crate) mod aside;
 pub(crate) mod awake;
 pub(crate) mod card_batch;
 mod card_steps;
+mod flush_beside;
 // Only the diagnostics build reports removed devices.
 #[cfg_attr(not(feature = "diagnostics"), allow(dead_code))]
 pub(crate) mod indirects;
@@ -7500,25 +7501,52 @@ impl Host {
             batch.refresh_ahead(runs, |list, i| own.as_ref().is_some_and(|own| own.takes(list, i)));
         }
         stage.next("submit: the lists' steps");
+        // With `VICTORY_FLUSH_BESIDE=1` the preludes are recorded after the
+        // steps, while this submission's last host-copy refreshes run beside
+        // them (the fill and texture checks stay here); the preludes' places
+        // in `lists` are put back after the wait.
+        let beside = flush_beside::on();
+        let mut pending_preludes = Vec::new();
         for list in runs {
             list.run_deferred(&mut batch, &air, |i| own.as_ref().is_some_and(|own| own.takes(list, i)));
             firsts.push(lists.len());
-            if let Some(prelude) = list.prelude() {
-                lists.push(Some(prelude));
+            if beside {
+                pending_preludes.push((lists.len(), *list));
+                lists.push(list.list.cast().ok());
+            } else {
+                if let Some(prelude) = list.prelude() {
+                    lists.push(Some(prelude));
+                }
+                lists.push(list.list.cast().ok());
             }
-            lists.push(list.list.cast().ok());
+        }
+        if flush_beside::wanted(&batch, !pending_preludes.is_empty()) {
+            stage.next("submit: the last refreshes beside the preludes");
+            flush_beside::run(&mut batch, &pending_preludes, &mut lists, &mut firsts);
+            crate::watch::ask_once_end();
+        } else {
+            batch.fill();
+            stage.next("submit: the last refreshes");
+            batch.flush();
+            if beside {
+                flush_beside::place(
+                    &mut lists,
+                    &mut firsts,
+                    pending_preludes
+                        .iter()
+                        .map(|&(at, list)| (at, list.prelude()))
+                        .collect(),
+                );
+            }
+            crate::watch::ask_once_end();
         }
         // Where the title's lists end: `VICTORY_GPU_STAMPS` puts a tick
         // there, before the lists of ours that follow them.
         let title_end = lists.len();
-        batch.fill();
-        stage.next("submit: the last refreshes");
-        batch.flush();
         // What a landing could not put into title memory ([`crate::shadow::put_late_all`]):
         // after the refreshes of this submission, before the sends up, and
         // whether or not this submission touched the copy at all.
         crate::shadow::put_late_all();
-        crate::watch::ask_once_end();
         #[cfg(feature = "diagnostics")]
         split.part(2);
         stage.next("submit: snapshots");
@@ -10916,7 +10944,7 @@ impl Batch {
     /// `refreshes` brought up to date (drained): those known to copy nothing
     /// are left out of the queue where they can be told so on this thread
     /// ([`steps_fast`]), the rest on the threads beside.
-    fn flush_due(&mut self, refreshes: &mut Vec<(std::sync::Arc<crate::shadow::Shadow>, usize, usize)>) {
+    fn flush_due(&self, refreshes: &mut Vec<(std::sync::Arc<crate::shadow::Shadow>, usize, usize)>) {
         // Most of a flush's copies are as they were: they are told so here,
         // from what the submission's asking found, before anything is asked
         // and any thread woken. (Thousands of them, the heap's buffer views
@@ -11552,6 +11580,7 @@ impl Meter {
         crate::draw::constants_line(frames);
         crate::queue::behind_line(frames);
         crate::watch::skip_line(frames);
+        flush_beside::line(frames);
         card_clock_line(frames, ms);
         rec::line(frames);
         uavbar::line(frames);

@@ -2625,8 +2625,8 @@ struct CardWork {
     /// Where the pieces that differ are fetched to: PC memory, mapped.
     fetched: Option<(ID3D12Resource, usize, u64)>,
     /// The dwords of `differs` taken by plans whose results were not read
-    /// yet.
-    taken: u32,
+    /// yet ([`crate::result_ring`]).
+    taken: crate::result_ring::Ring,
     /// Plans made and not done with (`Host::card_done`).
     out: u32,
 }
@@ -3093,6 +3093,8 @@ struct CardPlan {
     looks: Option<upcheck::Looks>,
     /// With [`send`]: the memory its sends come from.
     sends: Option<send::Memory>,
+    /// Its stretch of the compare's results ([`crate::result_ring`]).
+    results: (u32, u32),
 }
 
 /// One piece of submission-time work, in recorded order.
@@ -3660,6 +3662,7 @@ mod relay_tests {
                     sent_as,
                     looks: None,
                     sends: None,
+                    results: (0, 0),
                 }),
                 back: Vec::new(),
                 own: None,
@@ -5760,7 +5763,7 @@ impl Host {
                 batch,
                 differs: (differs, data as usize, RESULTS),
                 fetched: None,
-                taken: 0,
+                taken: crate::result_ring::Ring::new((RESULTS / 4) as u32),
                 out: 0,
             })
         }
@@ -6059,10 +6062,13 @@ impl Host {
             sent_as,
             looks,
             sends: own.map(send::Own::memory),
+            results: (0, 0),
         };
         // Each byte once, as the copy-back joins the declared ranges. The
-        // results go behind those of plans still in the air.
-        let mut at = work.taken;
+        // results go behind those of plans still in the air (as a ring, in
+        // the stretch the room allows; off, from the counter).
+        let (start, limit) = work.taken.room(work.out, crate::result_ring::on());
+        let mut at = start;
         let first_result = at;
         for (shadow, ranges) in &declared {
             let mut sorted = ranges.clone();
@@ -6079,7 +6085,7 @@ impl Host {
                 let Some(span) = shadow.card_span(from, to) else {
                     continue;
                 };
-                let compared = twin && u64::from(at + span.pieces) * 4 <= work.differs.2;
+                let compared = twin && u64::from(at + span.pieces) <= u64::from(limit);
                 plan.ranges.push(CardRange {
                     shadow: shadow.clone(),
                     declared: (from, to),
@@ -6097,7 +6103,7 @@ impl Host {
             let twin = shadow.card_sides().is_some_and(|(_, before, _)| before.is_some());
             if let Some(span) = shadow.card_span(*from, from + len)
                 && twin
-                && u64::from(at + span.pieces) * 4 <= work.differs.2
+                && u64::from(at + span.pieces) <= u64::from(limit)
             {
                 plan.ranges.push(CardRange {
                     shadow: shadow.clone(),
@@ -6116,7 +6122,7 @@ impl Host {
         CARD_PASSES[4].fetch_add(plan.ranges.iter().filter(|r| r.compared).map(|r| u64::from(r.span.pieces)).sum(), Ordering::Relaxed);
         let (compare_runs, at) = compact_card_compares(&mut plan.ranges, first_result);
         CARD_PASSES[5].fetch_add(compare_runs.iter().map(|r| u64::from(r.span.pieces)).sum(), Ordering::Relaxed);
-        work.taken = at;
+        plan.results = work.taken.took(start, at);
         if plan.ranges.iter().any(|r| r.compared) {
             let Some(check) = work.check.pop().or_else(|| self.make_prelude()) else {
                 fail(format_args!("no host list for the compare of host copies in the card's memory"));
@@ -6283,14 +6289,15 @@ impl Host {
     }
 
     /// With [`relay`]: whether the compare's result area is half taken by
-    /// plans in the air. It starts from the beginning only when no plan is
-    /// out, so the caller lets the flights land first.
+    /// plans in the air (three quarters as a ring,
+    /// [`crate::result_ring`]). It starts from the beginning only when no
+    /// plan is out, so the caller lets the flights land first.
     fn card_results_low(&self) -> bool {
         CARD_WORK
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .as_ref()
-            .is_some_and(|work| u64::from(work.taken) * 8 > work.differs.2)
+            .is_some_and(|work| work.taken.wants_landing(work.out, crate::result_ring::on()))
     }
 
     /// The plan's submission has run and its results were read
@@ -6313,8 +6320,10 @@ impl Host {
         }
         work.out = work.out.saturating_sub(1);
         // With the relay other plans may be on the card, their results
-        // not read yet: the area starts again only when none is out (and with
-        // it the jobs the batched passes of those plans read).
+        // not read yet: the area starts again only when none is out (as a
+        // ring, this plan's stretch comes back now), and with it the jobs
+        // the batched passes of those plans read.
+        work.taken.give(plan.results, !relay() || work.out == 0);
         //
         // The jobs of a plan's rehash list are held here too, though that list
         // has run by now: with the relay a plan behind it may still be in the
@@ -6323,7 +6332,6 @@ impl Host {
         // of the same submission: a group that no longer fits goes as one pass
         // per run, as before (correct, only less of the gain).
         if !relay() || work.out == 0 {
-            work.taken = 0;
             if let Some(batch) = work.batch.as_mut() {
                 batch.taken = 0;
             }
@@ -11571,6 +11579,18 @@ impl Meter {
         }
         // The switch's own census (`VICTORY_CARD_BATCH=1`): silent otherwise.
         card_batch::line(frames);
+        // The ring's own census (`VICTORY_RESULT_RING=1`): silent otherwise.
+        if crate::result_ring::on() && frames > 0.0 {
+            let (placed, given, waits) = crate::result_ring::stats();
+            if placed + given + waits > 0 {
+                tracing::info!(
+                    "card compare result ring (VICTORY_RESULT_RING=1), per frame: {:.0} dwords placed, {:.0} given back, {:.0} landing waits",
+                    placed as f64 / frames,
+                    given as f64 / frames,
+                    waits as f64 / frames
+                );
+            }
+        }
         {
             let [own, asking, still, all] =
                 [0, 1, 2, 3].map(|i| crate::texture::REFRESH_WAITS[i].swap(0, Ordering::Relaxed) as f64 / 1000.0 / frames);

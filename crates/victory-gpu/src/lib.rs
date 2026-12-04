@@ -81,6 +81,8 @@ pub mod queue;
 pub mod replay;
 #[cfg(windows)]
 mod residency;
+#[cfg(windows)]
+mod result_ring;
 mod rootsig;
 pub mod resource;
 pub mod root;

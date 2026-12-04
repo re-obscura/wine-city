@@ -20,7 +20,7 @@
 
 use std::ops::Deref;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
+use std::sync::{Arc, OnceLock, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 #[cfg(test)]
 thread_local! {
@@ -35,7 +35,10 @@ pub(super) fn copied_shared_on() -> bool {
     if let Some(forced) = FORCED_SHARED.with(std::cell::Cell::get) {
         return forced;
     }
-    std::env::var_os("VICTORY_COPIED_SHARED").is_some_and(|v| v == "1")
+    // Read once: this is called for every clean check of a copy, and a
+    // process-environment lookup there was hundreds of milliseconds a frame.
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("VICTORY_COPIED_SHARED").is_some_and(|v| v == "1"))
 }
 
 /// Whether clean checks read the atomic mirror instead of taking a lock.
@@ -44,7 +47,8 @@ pub(super) fn clean_lockfree_on() -> bool {
     if let Some(forced) = FORCED_CLEAN.with(std::cell::Cell::get) {
         return forced;
     }
-    std::env::var_os("VICTORY_CLEAN_LOCKFREE").is_some_and(|v| v == "1")
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("VICTORY_CLEAN_LOCKFREE").is_some_and(|v| v == "1"))
 }
 
 /// A copy's page stamps behind a reader-writer lock, paired with an atomic

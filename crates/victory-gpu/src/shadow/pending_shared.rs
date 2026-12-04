@@ -27,7 +27,9 @@ pub(super) fn on() -> bool {
     if let Some(forced) = FORCED.with(std::cell::Cell::get) {
         return forced;
     }
-    std::env::var_os("VICTORY_PENDING_SHARED").is_some_and(|v| v == "1")
+    // Read once: taken for every look at a copy's pending ranges.
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("VICTORY_PENDING_SHARED").is_some_and(|v| v == "1"))
 }
 
 /// A copy's pending shader-write ranges behind a reader-writer lock.

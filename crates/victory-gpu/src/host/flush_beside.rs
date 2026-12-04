@@ -23,9 +23,10 @@ use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::Instant;
 use windows::Win32::Graphics::Direct3D12::ID3D12CommandList;
 
-/// The switch, read through `switch::on`: unset and `=0` keep the old path.
+/// The switch, read once through `switch::on`: unset and `=0` keep the old path.
 pub(super) fn on() -> bool {
-    crate::switch::on("VICTORY_FLUSH_BESIDE")
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| crate::switch::on("VICTORY_FLUSH_BESIDE"))
 }
 
 /// Whether this submission has work worth overlapping: the switch, preludes

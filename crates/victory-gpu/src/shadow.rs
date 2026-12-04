@@ -24,7 +24,9 @@ use windows::Win32::Graphics::Direct3D12::ID3D12Resource;
 use crate::host::{HostList, host};
 use crate::watch::PAGE;
 
+mod copied_lock;
 mod memo;
+mod pending_shared;
 mod stripes;
 mod wc;
 
@@ -62,8 +64,10 @@ pub(crate) struct Shadow {
     start: u64,
     len: u64,
     /// Per page of title memory from `start`'s on: the write-watch asking
-    /// after which it was last copied (0: never).
-    copied: Mutex<Vec<u64>>,
+    /// after which it was last copied (0: never). With `VICTORY_COPIED_SHARED=1`
+    /// the looks take the lock shared; the atomic mirror serves lock-free clean
+    /// checks with `VICTORY_CLEAN_LOCKFREE=1`.
+    copied: copied_lock::CopiedLock,
     /// Two ranges of title memory taken whole, the last one and the longest,
     /// and the asking after which each was ([`Shadow::copy_stale`]). A page
     /// a range holds in part cannot say so in `copied`. Locked inside
@@ -80,7 +84,7 @@ pub(crate) struct Shadow {
     watched: AtomicU8,
     /// Ranges shaders of a submission not yet copied back may be writing:
     /// title memory there is older than the copy.
-    pending: Mutex<Vec<(usize, usize)>>,
+    pending: pending_shared::PendingLock,
     /// How many ranges `pending` holds, so that a refresh can tell there are
     /// none without its lock (`VICTORY_STEPS_FAST=1`; without the switch the
     /// lock is always taken, as before). Written under `pending`'s lock.
@@ -931,7 +935,7 @@ pub(crate) fn stale_pages(most: usize, say: &mut dyn FnMut(&Shadow, usize, usize
             continue;
         };
         let written: std::collections::HashMap<usize, u64> = written.into_iter().collect();
-        let copied = shadow.copied.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let copied = shadow.copied.look().to_vec();
         for (i, &at) in copied.iter().enumerate() {
             let page = start / PAGE + i;
             if at == 0 || written.get(&page).is_some_and(|&w| w > at) {
@@ -989,7 +993,7 @@ pub(crate) fn send_copied(dst: usize, len: usize) {
             continue;
         }
         let busy: Vec<(usize, usize)> =
-            shadow.pending.lock().unwrap_or_else(|e| e.into_inner()).iter().copied().filter(|&(a, b)| a < to && b > from).collect();
+            shadow.pending.look().iter().copied().filter(|&(a, b)| a < to && b > from).collect();
         for (a, b) in outside(from, to, busy) {
             shadow.copy(a, b);
         }
@@ -4076,7 +4080,7 @@ pub(crate) fn window_use() -> [u64; 8] {
     let mut out = [0u64; 8];
     let loose = LOOSE.write().unwrap_or_else(|e| e.into_inner());
     for s in loose.values() {
-        let copied = s.copied.lock().unwrap_or_else(|e| e.into_inner());
+        let copied = s.copied.look();
         let pages = copied.iter().filter(|&&at| at != 0).count() as u64;
         out[0] += (pages * PAGE as u64).min(s.len);
         if crate::host::references(&s.buffer) > 1 {
@@ -4291,14 +4295,14 @@ impl Shadow {
             gpu,
             start,
             len,
-            copied: Mutex::new(vec![0; pages as usize]),
+            copied: copied_lock::CopiedLock::new(vec![0; pages as usize]),
             ranged: Mutex::new(Ranged {
                 memo: memo::RangeMemo::of(len),
                 ..Default::default()
             }),
             parted: Mutex::default(),
             watched: AtomicU8::new(0),
-            pending: Mutex::default(),
+            pending: pending_shared::PendingLock::default(),
             pending_count: 0.into(),
             flights: Mutex::default(),
             before: Mutex::default(),
@@ -4871,13 +4875,13 @@ impl Shadow {
     /// Whether shaders of a submission not yet copied back may be writing
     /// the copy.
     pub(crate) fn writes_pending(&self) -> bool {
-        !self.pending.lock().unwrap_or_else(|e| e.into_inner()).is_empty()
+        !self.pending.look().is_empty()
     }
 
     /// Whether one of those submissions may be writing in title memory
     /// `[from, to)`.
     pub(crate) fn writes_pending_in(&self, from: usize, to: usize) -> bool {
-        self.pending.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|&(a, e)| a < to && e > from)
+        self.pending.look().iter().any(|&(a, e)| a < to && e > from)
     }
 
     /// Whether [`Shadow::update`] of `[address, address + len)` would leave
@@ -4899,8 +4903,7 @@ impl Shadow {
         }
         let busy: Vec<(usize, usize)> = self
             .pending
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
+            .look()
             .iter()
             .filter(|&&(a, e)| a < to && e > from)
             .map(|&(a, e)| (a.max(from), e.min(to)))
@@ -4912,7 +4915,7 @@ impl Shadow {
             return true;
         }
         let base = start / PAGE;
-        let copied = self.copied.lock().unwrap_or_else(|e| e.into_inner());
+        let copied = self.copied.look();
         busy.into_iter().any(|(a, e)| match crate::watch::asked(a, e) {
             Some((_, written)) => !stale_pages_in(base, &copied, a, e, &written).is_empty(),
             None => true,
@@ -4943,8 +4946,7 @@ impl Shadow {
         }
         let busy: Vec<(usize, usize)> = self
             .pending
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
+            .look()
             .iter()
             .filter(|&&(a, e)| a < to && e > from)
             .map(|&(a, e)| (a.max(from), e.min(to)))
@@ -4974,7 +4976,7 @@ impl Shadow {
                 return true;
             };
             let stale: Vec<usize> = {
-                let copied = self.copied.lock().unwrap_or_else(|e| e.into_inner());
+                let copied = self.copied.look();
                 stale_pages_in(base, &copied, a, e, &written)
             };
             if stale.is_empty() {
@@ -5050,8 +5052,9 @@ impl Shadow {
             {
                 let mut copied = self.copied.lock().unwrap_or_else(|e| e.into_inner());
                 for page in taken {
-                    if let Some(at) = copied.get_mut(page - base) {
-                        *at = now;
+                    let i = page - base;
+                    if i < copied.len() {
+                        self.copied.set(&mut copied, i, now);
                     }
                 }
             }
@@ -5136,8 +5139,7 @@ impl Shadow {
         }
         let mut busy: Vec<(usize, usize)> = self
             .pending
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
+            .look()
             .iter()
             .copied()
             .filter(|&(a, e)| a < to && e > from)
@@ -5189,7 +5191,7 @@ impl Shadow {
         // while its refreshes run (the steps are done in order, and a flush
         // waits for them before the next step declares anything).
         let none_pending = crate::host::steps_fast() && self.pending_count.load(Ordering::Acquire) == 0;
-        if !none_pending && self.pending.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|&(a, e)| a < to && e > from) {
+        if !none_pending && self.pending.look().iter().any(|&(a, e)| a < to && e > from) {
             return false;
         }
         // (What a landing could not put into title memory is put in by the
@@ -5197,15 +5199,30 @@ impl Shadow {
         if self.late_here(from - start, to - start) {
             return false;
         }
-        let copied = self.copied.lock().unwrap_or_else(|e| e.into_inner());
+        let base = start / PAGE;
+        // With both switches the clean check reads the atomic mirror and takes
+        // no copy lock at all. The ranges a copy took whole are still looked at
+        // under their own lock, and their mutations stay under the copy's
+        // exclusive lock in `copy_stale`. Otherwise the copy's lock is taken
+        // before the ranges' lock, as it was before.
+        let lockfree = copied_lock::copied_shared_on() && copied_lock::clean_lockfree_on();
+        let copied = (!lockfree).then(|| self.copied.look());
         let (slots, memo) = self.ranged_parts(from, to);
-        let same = crate::watch::nothing_new(from, to, start / PAGE, &copied, slots.max(memo));
+        let same = if lockfree {
+            crate::watch::nothing_new_atomic(from, to, base, self.copied.atomic_at(), slots.max(memo))
+        } else {
+            crate::watch::nothing_new(from, to, base, copied.as_ref().unwrap(), slots.max(memo))
+        };
         // Diagnostics only: the count looks again with the slots alone, and
         // does not note that look (the first has noted it).
         #[cfg(feature = "diagnostics")]
         if same {
             memo::answered(from, to, slots, memo, |slots| {
-                crate::watch::nothing_new_unnoted(from, to, start / PAGE, &copied, slots)
+                if lockfree {
+                    crate::watch::nothing_new_atomic_unnoted(from, to, base, self.copied.atomic_at(), slots)
+                } else {
+                    crate::watch::nothing_new_unnoted(from, to, base, copied.as_ref().unwrap(), slots)
+                }
             });
         }
         #[cfg(feature = "diagnostics")]
@@ -5383,7 +5400,7 @@ impl Shadow {
         // another 4 KiB of itself, and goes by the page, as before.)
         if refresh_parts() != 0 {
             if base * PAGE == self.start as usize {
-                return self.copy_stale_parts(from, to, now, written, ranged, base, &mut copied);
+                return self.copy_stale_parts(from, to, now, written, ranged, base, &mut copied, self.copied.atomic_at());
             }
             static SAID: AtomicU64 = AtomicU64::new(0);
             let said = SAID.fetch_add(1, Ordering::Relaxed);
@@ -5410,10 +5427,11 @@ impl Shadow {
                 }
                 _ => 0,
             };
-            let at = &mut copied[page - base];
-            let taken = (*at).max(ranged);
+            let i = page - base;
+            let at = copied[i];
+            let taken = at.max(ranged);
             if ranged > ranged_slots && !(taken == 0 || write > taken) {
-                let without = (*at).max(ranged_slots);
+                let without = at.max(ranged_slots);
                 if without == 0 || write > without {
                     memo_kept += ((page + 1) * PAGE).min(to) - (page * PAGE).max(from);
                 }
@@ -5423,7 +5441,7 @@ impl Shadow {
                 // stays stale for the rest.
                 let (start, end) = (self.start as usize, (self.start + self.len) as usize);
                 if (page * PAGE).max(start) >= from && ((page + 1) * PAGE).min(end) <= to {
-                    *at = now;
+                    self.copied.set(&mut copied, i, now);
                 }
                 // Cut where pages taken before meet pages never taken.
                 let again = taken != 0;
@@ -5485,6 +5503,7 @@ impl Shadow {
         ranged: u64,
         base: usize,
         copied: &mut [u64],
+        atomic: &[std::sync::atomic::AtomicU64],
     ) -> usize {
         let mode = refresh_parts();
         // The parts are the kernel's 4 KiB pages.
@@ -5550,7 +5569,7 @@ impl Shadow {
                 push_run(&mut runs, &mut run, lo, hi, taken != 0);
             }
             if whole_page {
-                copied[page - base] = now;
+                copied_lock::set(copied, atomic, page - base, now);
             }
             // What lies of the page in the range is in the copy as of now.
             parted_add(&mut parted, page, lo, hi, now);
@@ -6505,7 +6524,7 @@ impl Shadow {
     pub(crate) fn taken_at(&self, page: usize) -> Option<u64> {
         let block = page / (crate::watch::PAGE / 4096);
         let first = self.start as usize / crate::watch::PAGE;
-        let at = *self.copied.lock().unwrap_or_else(|e| e.into_inner()).get(block.checked_sub(first)?)?;
+        let at = *self.copied.look().get(block.checked_sub(first)?)?;
         (at != 0).then_some(at)
     }
 
@@ -6647,12 +6666,12 @@ impl Shadow {
             return false;
         };
         let mut copied = self.copied.lock().unwrap_or_else(|e| e.into_inner());
-        let Some(at) = copied.get_mut(page) else {
+        let Some(at) = copied.get(page).copied() else {
             return false;
         };
-        let held = *at != 0 && *at >= before && crate::watch::block_published(block);
+        let held = at != 0 && at >= before && crate::watch::block_published(block);
         if held {
-            *at = (*at).max(now);
+            self.copied.set(&mut copied, page, at.max(now));
         }
         held
     }

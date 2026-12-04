@@ -2376,6 +2376,70 @@ pub(crate) fn nothing_new_unnoted(start: usize, end: usize, base: usize, copied:
     looked(start, end, base, copied, ranged, false)
 }
 
+/// (feedcard, #88) Lock-free [`nothing_new`] reading a host copy's atomic page-stamp
+/// mirror (`VICTORY_CLEAN_LOCKFREE=1`) with `Acquire` loads and no lock at all.
+/// The answer is the same as `nothing_new` with the stamps the loads saw.
+pub(crate) fn nothing_new_atomic(
+    start: usize,
+    end: usize,
+    base: usize,
+    copied: &[std::sync::atomic::AtomicU64],
+    ranged: u64,
+) -> bool {
+    looked_atomic(start, end, base, copied, ranged, true)
+}
+
+/// [`nothing_new_atomic`] that does not note the look for the fault book, as
+/// [`nothing_new_unnoted`] does for a second look in one asking.
+#[cfg(feature = "diagnostics")]
+pub(crate) fn nothing_new_atomic_unnoted(
+    start: usize,
+    end: usize,
+    base: usize,
+    copied: &[std::sync::atomic::AtomicU64],
+    ranged: u64,
+) -> bool {
+    looked_atomic(start, end, base, copied, ranged, false)
+}
+
+/// [`nothing_new_atomic`]: the stamps are read once with `Acquire`, into a
+/// stack buffer for the short ranges a flush mostly asks about, then the
+/// shared tail of [`nothing_new`] answers from that snapshot.
+fn looked_atomic(
+    start: usize,
+    end: usize,
+    base: usize,
+    copied: &[std::sync::atomic::AtomicU64],
+    ranged: u64,
+    note: bool,
+) -> bool {
+    use std::sync::atomic::Ordering::Acquire;
+    let (first, last) = (start / PAGE, end.div_ceil(PAGE));
+    let Some(off) = first.checked_sub(base) else {
+        return false;
+    };
+    let len = last - first;
+    let Some(taken) = off.checked_add(len).and_then(|past| copied.get(off..past)) else {
+        return false;
+    };
+    if len <= 64 {
+        let mut buf = [0u64; 64];
+        for (dst, src) in buf[..len].iter_mut().zip(taken) {
+            *dst = src.load(Acquire);
+        }
+        if ranged == 0 && buf[..len].contains(&0) {
+            return false;
+        }
+        looked(start, end, base, &buf[..len], ranged, note)
+    } else {
+        let vals: Vec<u64> = taken.iter().map(|a| a.load(Acquire)).collect();
+        if ranged == 0 && vals.contains(&0) {
+            return false;
+        }
+        looked(start, end, base, &vals, ranged, note)
+    }
+}
+
 /// [`nothing_new`]: `note` says whether the look goes in the fault book.
 fn looked(start: usize, end: usize, base: usize, copied: &[u64], ranged: u64, _note: bool) -> bool {
     let (first, last) = (start / PAGE, end.div_ceil(PAGE));
@@ -8030,5 +8094,64 @@ mod rearm_tests {
         assert_eq!(NOT_REARMED.load(Relaxed), before + 2);
         // SAFETY: our allocation.
         unsafe { VirtualFree(page as *mut _, 0, MEM_RELEASE) };
+    }
+}
+
+/// (feedcard, #88) The lock-free clean check must answer what the locked one
+/// answers from the stamps it read, for short and long ranges and a range held
+/// whole (`ranged`).
+#[cfg(test)]
+mod lockfree_tests {
+    use super::*;
+    use std::sync::atomic::AtomicU64;
+
+    struct AheadGuard;
+    impl Drop for AheadGuard {
+        fn drop(&mut self) {
+            journal_mut().ahead.clear();
+        }
+    }
+
+    #[test]
+    fn nothing_new_atomic_matches_locked() {
+        const PAGES: usize = 96;
+        let base = 0x7000_0000_0000 / PAGE;
+        let first = base * PAGE;
+        {
+            let mut j = journal_mut();
+            j.ahead.set(vec![(base, base + PAGES)]);
+            for i in 0..PAGES {
+                j.notes.note(base + i, WHOLE, (i as u64 % 7) + 1);
+            }
+        }
+        let _guard = AheadGuard;
+
+        let mut seed = 0xfeed_c4d0_9950_3d01u64;
+        let mut next = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed as usize
+        };
+        let mut clean = 0usize;
+        let mut dirty = 0usize;
+        for _ in 0..400 {
+            let plain: Vec<u64> = (0..PAGES).map(|i| if i % 3 == 0 { 0 } else { (next() % 11) as u64 }).collect();
+            let atomic: Vec<AtomicU64> = plain.iter().copied().map(AtomicU64::new).collect();
+            for ranged in [0u64, 7] {
+                let len = 1 + next() % PAGES;
+                let lo = next() % (PAGES - len + 1);
+                let (a, e) = (first + lo * PAGE, first + (lo + len) * PAGE);
+                let locked = nothing_new(a, e, base, &plain, ranged);
+                let lockfree = nothing_new_atomic(a, e, base, &atomic, ranged);
+                assert_eq!(locked, lockfree, "lo={lo} len={len} ranged={ranged}");
+                if lockfree { clean += 1 } else { dirty += 1 }
+            }
+            // Out of the copy and empty ranges agree as well.
+            let below = first - 2 * PAGE;
+            assert_eq!(nothing_new(below, below + PAGE, base, &plain, 0), nothing_new_atomic(below, below + PAGE, base, &atomic, 0));
+            assert!(nothing_new(first, first, base, &plain, 0) == nothing_new_atomic(first, first, base, &atomic, 0));
+        }
+        assert!(clean > 0 && dirty > 0, "must exercise clean ({clean}) and dirty ({dirty})");
     }
 }

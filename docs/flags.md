@@ -51,6 +51,10 @@ census of 4 December found 24 with no reader in this tree (see `known-issues.md`
 | `VICTORY_MESH_BATCH` | off | Merge a run of mesh records of one pipeline into one launch (branch `mesh-batch-safe`) |
 | `VICTORY_PIPELINE_WAIT_MS` | `1500` | How long a draw waits for its pipeline before it is dropped; the code default without the profile is `500` |
 | `VICTORY_PREP_THREADS` | `4` | Preparation workers; 392/393: prep 54.8 → 46.8 ms, 9.55 → 10.20 fps |
+| `VICTORY_WATCH_ARENA` | off | Sub-allocate write-watched title reservations from a few large arenas; 496: `ask_once` 12.5 → 8.0 ms, calls 842 → 690 |
+| `VICTORY_WATCH_CHUNK_MB` | `8` (`0` with the arena) | Ask the kernel in pieces; `0` is the stable setting with the arena, `8` is the Wine default |
+| `VICTORY_WATCH_ARENA_MAX` | `64` | Largest reservation the arena takes, MiB; 2 GiB ended in the GPU spin |
+| `VICTORY_WATCH_CENSUS` | off | Per-second census of the title's allocations and one submission's asking |
 | `VICTORY_INDIRECT_WINDOW` | `1` | The indirect-argument window; `0` is the cheap discriminator for the 441/442 hang class |
 | `VICTORY_AMBIENT` | `1.5` | The ambient stand-in's estimate (there are no rays); `0` shows stale memory |
 | `VICTORY_AMBIENT_AIR` | `3` | Air-scattering multiplier of the stand-in |

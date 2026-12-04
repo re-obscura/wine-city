@@ -41,8 +41,17 @@ honest with 12.8–14.0/s presented. The descriptor shakedown is not a verdict y
 | 431 | `+GUARD_LATER=1 PORT_GUARD=1` | 10.90* | 91.4* | 49.6 | 2.7 | 15.9 | 2798 |
 | 445 | `ORDER=0`, `PREP_THREADS=4` | **10.80** | **92.4** | 47.7 | 13.9 | 12.5 | 3367 |
 | 471 | 445 + FG `FG_DEFER=1` | 10.30 | 96.8 | 54.6 | 5.0 | 13.3 | 3369 |
+| 493 | arena control (arena off) | 10.00 | 100.0 | 51.8 | 7.5 | 16.0 | 3353 |
+| 496 | `WATCH_ARENA=1 WATCH_CHUNK_MB=0` | **10.80** | **93.0** | 51.9 | 5.2 | 14.5 | 3494 |
 | 472c | descriptor shakedown, warm (`making 232`) | 8.95* | 112* | — | — | — | — |
 | 473b | descriptor shakedown, cold (`making 458`) | 4.45 | 225 | — | — | — | — |
+
+**496 is the first measured effect of the write-watch arena.** `ask_once` falls from 12.5 to **8.0 ms**
+and `GetWriteWatch` from 842 to **690** calls a frame; the heavy line reads **10.7 / 93 ms at 3,640
+draws** against 445's 10.3 / 97 at 3,458. The rest of the flat tax is unchanged. The arena is a
+sub-allocation of the runtime's write-watched reservations; it is off by default, and the only stable
+setting is `VICTORY_WATCH_CHUNK_MB=0` with the default 64 MiB allotment. `CHUNK_MB=8` and a 2 GiB
+allotment both ended in the GPU spin and are not used.
 
 > [!WARNING]
 > \*431's end line reads 10.90 / 91.4, but the eight-minute summary is 9.9 / 100 and the run stopped
@@ -68,7 +77,7 @@ folded joins, port #6) ended in the same GPU spin (100 % GPU, 0 % memory,
 computes its own slot via `createHandleFromHeap`, base in user data — so what is
 missing is catalog/residency, not fps: 246 fresh tables / 824 slots a frame ≈
 1–2 ms. The old 24 µs/draw figure predates `TABLE_SAME` and is stale. The plan:
-prep 47.7 → ~12 (`ask_once` 12.3 → 2–3, copies 8–13 → 3, textures 5–7 → 3, heap
+prep 47.7 → ~12 (`ask_once` 12.5 → 8.0 measured with the arena, 2–3 not reached, copies 8–13 → 3, textures 5–7 → 3, heap
 sync 3–7 → 1), back 12.5 → 5–7 (lazy landing), rest 18.3 → 5–7 (batched record),
 GPU 13.9 (45–70 heavy) → a loop-exit marker; ~38 ms ≈ 26 fps, **unproven**. The
 title's low preset measured −10 ms on a 2060 and resolution is not the wall.

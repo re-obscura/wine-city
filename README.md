@@ -49,6 +49,7 @@ Everything in this README was measured on **one machine**:
 | **Heavy scenes** | 10.3 fps / 97 ms at 3,458 draws (445 heavy) |
 | **Light scenes** | up to **~22 fps peak** — 21.7 at 1,426 draws (wave 423), 20.9 at 1,443 (wave 432); a peak, not a 480-s median |
 | **Frame split** | prep **47.7** ms + GPU **13.9** ms + copy-back **12.5** ms (wave 445) |
+| **Watch arena** (opt-in) | wave 496: **10.8 / 93.0 ms** at 3,494 draws, heavy **10.7 / 93** at 3,640; `ask_once` 12.5 → 8.0 ms, `GetWriteWatch` 842 → 690 calls; `VICTORY_WATCH_ARENA=1 VICTORY_WATCH_CHUNK_MB=0` |
 | **Target** | **24 fps honest** (41.7 ms) — a plan, not a measured result; gated on the GPU-hang root cause and a cheaper descriptor/constant ABI ([roadmap](docs/roadmap.md)) |
 | **Frame generation** | *experimental bonus* — FSR 3.1.6, x2 with `FG_DEFER`: wave 471 reads 10.3 / 96.8 honest and presents **12.8–14.0/s (×1.6–1.7)**; a bonus on top of honest work, not a replacement |
 | **Platform** | Linux/Proton measured; the Windows path is inherited and not measured here |

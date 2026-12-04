@@ -133,7 +133,7 @@ it is the wrong place for the data.
 |---|---|---|---|
 | Shadow copies of descriptor heaps | a 28–54 ms round on its own thread; the frame waits 3.87 ms; 4.9 M records read from 4 167 pages | 1–2 ms, by page | The game writes descriptors as raw bytes; we must find them. The implementation looks at every record instead of every changed page. The game really does rewrite ~145 MB of descriptors a frame, so granularity alone does not help |
 | Write watch and guards | 1 360 000 checks a frame, 390 000 hashed, 1 380 blocks made read-only, 91.5 ms of guard waits and 32.2 ms of protection changes across all threads | 20–30 ms across threads | Single memory: every write must be caught. Forks measure 8.7 → 2.5 ms with hot-block handling |
-| `ask_once` — asking the kernel | 12.3 ms on the frame thread, 38 calls | 1–2 ms | `GetWriteWatch` is the only way to learn what the game wrote. Skipping it fires 0–1 times in 39, so it cannot be skipped |
+| `ask_once` — asking the kernel | 12.3 ms on the frame thread, 38 calls; **8.0 ms / 690 calls with the watch arena** | 1–2 ms | `GetWriteWatch` is the only way to learn what the game wrote. Skipping it fires 0–1 times in 39, so it cannot be skipped; the arena only removes the per-reservation split |
 | Copies inside card memory (`CARD_WORK`) | 8.2 ms + 11.5 MB sent | 2–3 ms | 160 passes on the GPU, and the preparation waits for them at the frame boundary |
 | Refreshes | 8.3 ms (was 25.8) | 3–4 ms | 9 443 refreshes in 34 flushes; 86 % of "nothing to copy" is already filtered out |
 | Landing — returning shader bytes | 11–42 ms: fetch 5–40, merge 5–20 | 5–10 ms | 550 pieces and ~20 MB of changed bytes a frame must go back into the game's memory. There is no duplication (measured: "asked for twice 0.0 MB") |
@@ -245,7 +245,7 @@ promotion is the next ABI step.
 
 From the best honest run, 445 at 10.8 / 92.4 ms (prep 47.7 + GPU 13.9 + back 12.5 + rest 18.3):
 
-- `ask_once` 12.3 → 2–3, copies 8–13 → 3, textures 5–7 → 3, heap sync 3–7 → 1: prep 47.7 → ~12 ms.
+- `ask_once` 12.5 → 8.0 measured with the watch arena (2–3 not reached), copies 8–13 → 3, textures 5–7 → 3, heap sync 3–7 → 1: prep 47.7 → ~12 ms.
 - Lazy landing: back 12.5 → 5–7 ms; record batching: rest 18.3 → 5–7 ms.
 - GPU 13.9 ms (45–70 in heavy scenes) needs the loop marker, not a change of resolution.
 - Together ~38 ms → ~26 fps. **A plan, not a measurement.**

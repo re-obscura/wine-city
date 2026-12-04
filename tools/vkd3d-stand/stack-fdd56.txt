@@ -1,0 +1,16 @@
+== NDEBUG release-like stand: infinite recursion in LoopMergeTracer::trace_from_parent
+container: /tmp/dumpout3/fdd56d97a806bcca.dxil (DUMP_WAVE=32, the container the host actually compiles)
+Program received signal SIGSEGV, Segmentation fault.
+0x0000000000498e57 in dxil_spv::LoopMergeTracer::trace_from_parent(dxil_spv::CFGNode*) ()
+#0  0x0000000000498e57 in dxil_spv::LoopMergeTracer::trace_from_parent(dxil_spv::CFGNode*) ()
+#1  0x0000000000498ecb in dxil_spv::LoopMergeTracer::trace_from_parent(dxil_spv::CFGNode*) ()
+#2  0x0000000000498ecb in dxil_spv::LoopMergeTracer::trace_from_parent(dxil_spv::CFGNode*) ()
+#3  0x0000000000498ecb in dxil_spv::LoopMergeTracer::trace_from_parent(dxil_spv::CFGNode*) ()
+#4  0x0000000000498ecb in dxil_spv::LoopMergeTracer::trace_from_parent(dxil_spv::CFGNode*) ()
+#5  0x0000000000498ecb in dxil_spv::LoopMergeTracer::trace_from_parent(dxil_spv::CFGNode*) ()
+#6  0x0000000000498ecb in dxil_spv::LoopMergeTracer::trace_from_parent(dxil_spv::CFGNode*) ()
+#7  0x0000000000498ecb in dxil_spv::LoopMergeTracer::trace_from_parent(dxil_spv::CFGNode*) ()
+#8  0x0000000000498ecb in dxil_spv::LoopMergeTracer::trace_from_parent(dxil_spv::CFGNode*) ()
+#9  0x0000000000498ecb in dxil_spv::LoopMergeTracer::trace_from_parent(dxil_spv::CFGNode*) ()
+#10 0x0000000000498ecb in dxil_spv::LoopMergeTracer::trace_from_parent(dxil_spv::CFGNode*) ()
+#11 0x0000000000498ecb in dxil_spv::LoopMergeTracer::trace_from_parent(dxil_spv::CFGNode*) ()

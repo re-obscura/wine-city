@@ -1,0 +1,46 @@
+ProtonFixes[544647] WARN: Skipping fix execution. Execution conditions are not satisfied.
+ProtonFixes[544647] WARN: Skipping upscaler setup. Execution conditions are not satisfied.
+ProtonFixes[544647] WARN: Skipping fix execution. Execution conditions are not satisfied.
+membench: device
+Unable to read VR Path Registry from C:\users\steamuser\AppData\Local\openvr\openvrpaths.vrpath
+  adapter 0: NVIDIA GeForce RTX 2060, VRAM 6144 MB
+  D3D12, feature level 12.1
+  ID3D12Device1: yes, Device3: yes, Device13: yes
+  ResourceBindingTier 3, ResourceHeapTier 2, TiledResourcesTier 4
+  [dir] heap type 1, cpu page 0, pool 0
+  [data] heap type 1, cpu page 0, pool 0
+
+membench: memory placements (a 128 MB buffer); step: desc
+  [UPLOAD] heap type 2, cpu page 0, pool 0
+== UPLOAD (staging: write-combine RAM) ==
+  [CUSTOM WC L0 (write-combine RAM)] heap type 4, cpu page 2, pool 1
+== CUSTOM WC L0 (write-combine RAM) ==
+  FAIL CUSTOM WC L1 (VRAM through the BAR): 0x80070057
+== CUSTOM WC L1 (VRAM through the BAR) ==
+  (buffer not created)
+  [CUSTOM WB L0 (write-back RAM)] heap type 4, cpu page 3, pool 1
+== CUSTOM WB L0 (write-back RAM) ==
+  [DEFAULT] heap type 1, cpu page 0, pool 0
+== DEFAULT (VRAM) ==
+== EXISTING READWRITE: an opened heap on VirtualAlloc memory (OpenExistingHeapFromAddress1): 0x00000000 ==
+  placed buffer: 0x00000000
+  Map: 0x00000000, pointer equal to the original (offset +0 bytes)
+== EXISTING (the title's memory opened as a heap) ==
+== EXISTING WRITECOMBINE: VirtualAlloc FAIL 87 ==
+
+membench: the record -> catalog -> data chain, all in VRAM, one thread
+
+membench: descriptors
+  heaps of 1,000,000 descriptors: shader-visible 0x00000000, staging 0x00000000, step 32 bytes
+  a heap of 2,097,152 descriptors: 0x80070057
+  CreateShaderResourceView (texture, shader-visible): 259 ns
+  CreateShaderResourceView with a different mip (shader-visible): 257 ns
+  CreateConstantBufferView (shader-visible): 24 ns
+  CopyDescriptorsSimple(1) staging -> shader-visible: 8 ns
+  CopyDescriptorsSimple(1) inside shader-visible: 2678 ns
+  CopyDescriptors(64): 4 ns per descriptor
+
+membench: a texture by index from a record (bindless, SM 6.6), one thread
+
+membench: done
+exit=0 (desc)

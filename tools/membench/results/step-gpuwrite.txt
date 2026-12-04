@@ -1,0 +1,48 @@
+ProtonFixes[544529] WARN: Skipping fix execution. Execution conditions are not satisfied.
+ProtonFixes[544529] WARN: Skipping upscaler setup. Execution conditions are not satisfied.
+ProtonFixes[544529] WARN: Skipping fix execution. Execution conditions are not satisfied.
+membench: device
+Unable to read VR Path Registry from C:\users\steamuser\AppData\Local\openvr\openvrpaths.vrpath
+  adapter 0: NVIDIA GeForce RTX 2060, VRAM 6144 MB
+  D3D12, feature level 12.1
+  ID3D12Device1: yes, Device3: yes, Device13: yes
+  ResourceBindingTier 3, ResourceHeapTier 2, TiledResourcesTier 4
+  [dir] heap type 1, cpu page 0, pool 0
+  [data] heap type 1, cpu page 0, pool 0
+
+membench: memory placements (a 128 MB buffer); step: gpuwrite
+  [UPLOAD] heap type 2, cpu page 0, pool 0
+== UPLOAD (staging: write-combine RAM) ==
+  the GPU writes: no (forbidden for this heap type)
+  [gpuwrite: 492.4 ms] GPU write -> CPU
+  [CUSTOM WC L0 (write-combine RAM)] heap type 4, cpu page 2, pool 1
+== CUSTOM WC L0 (write-combine RAM) ==
+  GPU -> CPU without a copy: visible after 28.9 us (best of 8; includes sending the command)
+  [gpuwrite: 495.0 ms] GPU write -> CPU
+  FAIL CUSTOM WC L1 (VRAM through the BAR): 0x80070057
+== CUSTOM WC L1 (VRAM through the BAR) ==
+  (buffer not created)
+  [CUSTOM WB L0 (write-back RAM)] heap type 4, cpu page 3, pool 1
+== CUSTOM WB L0 (write-back RAM) ==
+  GPU -> CPU without a copy: visible after 31.0 us (best of 8; includes sending the command)
+  [gpuwrite: 494.2 ms] GPU write -> CPU
+  [DEFAULT] heap type 1, cpu page 0, pool 0
+== DEFAULT (VRAM) ==
+  GPU -> CPU through a 4 KB readback: 114.3 us (best of 8)
+  [gpuwrite: 28.1 ms] GPU write -> CPU
+== EXISTING READWRITE: an opened heap on VirtualAlloc memory (OpenExistingHeapFromAddress1): 0x00000000 ==
+  placed buffer: 0x00000000
+  Map: 0x00000000, pointer equal to the original (offset +0 bytes)
+== EXISTING (the title's memory opened as a heap) ==
+  GPU -> CPU without a copy: visible after 25.4 us (best of 8; includes sending the command)
+  [gpuwrite: 494.6 ms] GPU write -> CPU
+== EXISTING WRITECOMBINE: VirtualAlloc FAIL 87 ==
+
+membench: the record -> catalog -> data chain, all in VRAM, one thread
+
+membench: descriptors
+
+membench: a texture by index from a record (bindless, SM 6.6), one thread
+
+membench: done
+exit=0 (gpuwrite)

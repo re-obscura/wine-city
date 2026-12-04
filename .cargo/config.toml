@@ -1,0 +1,7 @@
+[alias]
+xtask = "run --quiet --package xtask --"
+
+# AVX2/BMI/FMA in our code (comparisons and copies of the title's memory): the
+# machine has them, and the frame here is CPU-bound. From LNX-victory.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-cpu=x86-64-v3"]

@@ -1,0 +1,169 @@
+membench: memory placements (a 128 MB buffer); step: placement:VRAM
+  [DEFAULT] heap type 1, cpu page 0, pool 0
+== DEFAULT (VRAM) ==
+  CPU write: 13.2 GB/s (into staging); staging -> buffer copy: 10.50 GB/s
+  CPU read of 16 MB: 0.00 GB/s
+  [all: 23.1 ms] CPU write and read
+  GPU reads a stream: 294.5 GB/s (0.911 ms per 256 MB)
+  [all: 31.1 ms] GPU read bandwidth
+  the GPU sees a CPU write (with no flush at all): NO (GPU 31791 us on 2 MB by one thread; sum did not match: got 0x17540000, expected 0x72e93000)
+  [all: 88.1 ms] visibility of a CPU write to the GPU
+  dependent GPU read: 151 ns
+  the GPU read what the CPU wrote and returned the result: YES (sum 0x01000000, expected 0x01000000; end 33554432, expected 33554432)
+  [all: 25.7 ms] chain of dependent reads
+  dependent read of a record -> VRAM catalog: 178 ns
+  [all: 23.5 ms] record -> catalog
+  GPU -> CPU through a 4 KB readback: 142.1 us (best of 8)
+  [all: 1.4 ms] GPU write -> CPU
+membench: the record -> catalog -> data chain, all in VRAM, one thread
+membench: descriptors
+membench: a texture by index from a record (bindless, SM 6.6), one thread
+membench: done
+exit: exit=0 (placement:VRAM)
+membench: memory placements (a 128 MB buffer); step: placement:UPLOAD
+  [UPLOAD] heap type 2, cpu page 0, pool 0
+== UPLOAD (staging: write-combine RAM) ==
+  CPU write: 20.3 GB/s
+  CPU read of 16 MB: 0.17 GB/s
+  [all: 102.6 ms] CPU write and read
+  GPU reads a stream: 13.2 GB/s (20.325 ms per 256 MB)
+  [all: 555.4 ms] GPU read bandwidth
+  the GPU sees a CPU write (with no flush at all): NO (GPU 72580 us on 2 MB by one thread; sum did not match: got 0x17540000, expected 0x72e93000)
+  [all: 149.4 ms] visibility of a CPU write to the GPU
+  dependent GPU read: 788 ns
+  the GPU read what the CPU wrote and returned the result: YES (sum 0x01000000, expected 0x01000000; end 33554432, expected 33554432)
+  [all: 53.0 ms] chain of dependent reads
+  dependent read of a record -> VRAM catalog: 949 ns
+  [all: 46.7 ms] record -> catalog
+  the GPU writes: no (forbidden for this heap type)
+  [all: 0.1 ms] GPU write -> CPU
+membench: the record -> catalog -> data chain, all in VRAM, one thread
+membench: descriptors
+membench: a texture by index from a record (bindless, SM 6.6), one thread
+membench: done
+exit: exit=0 (placement:UPLOAD)
+membench: memory placements (a 128 MB buffer); step: placement:WC
+  [CUSTOM WC L0 (write-combine RAM)] heap type 4, cpu page 2, pool 1
+== CUSTOM WC L0 (write-combine RAM) ==
+  CPU write: 21.1 GB/s
+  CPU read of 16 MB: 0.18 GB/s
+  [all: 101.5 ms] CPU write and read
+  GPU reads a stream: 13.1 GB/s (20.419 ms per 256 MB)
+  [all: 557.7 ms] GPU read bandwidth
+  the GPU sees a CPU write (with no flush at all): NO (GPU 73427 us on 2 MB by one thread; sum did not match: got 0x17540000, expected 0x72e93000)
+  [all: 150.8 ms] visibility of a CPU write to the GPU
+  dependent GPU read: 814 ns
+  the GPU read what the CPU wrote and returned the result: YES (sum 0x01000000, expected 0x01000000; end 33554432, expected 33554432)
+  [all: 45.5 ms] chain of dependent reads
+  dependent read of a record -> VRAM catalog: 976 ns
+  [all: 46.2 ms] record -> catalog
+  GPU -> CPU without a copy: visible after 27.3 us (best of 8; includes sending the command)
+  [all: 0.8 ms] GPU write -> CPU
+membench: the record -> catalog -> data chain, all in VRAM, one thread
+membench: descriptors
+membench: a texture by index from a record (bindless, SM 6.6), one thread
+membench: done
+exit: exit=0 (placement:WC)
+membench: memory placements (a 128 MB buffer); step: placement:WB
+  [CUSTOM WB L0 (write-back RAM)] heap type 4, cpu page 3, pool 1
+== CUSTOM WB L0 (write-back RAM) ==
+  CPU write: 14.1 GB/s
+  CPU read of 16 MB: 23.25 GB/s
+  [all: 10.3 ms] CPU write and read
+  GPU reads a stream: 13.2 GB/s (20.411 ms per 256 MB)
+  [all: 557.4 ms] GPU read bandwidth
+  the GPU sees a CPU write (with no flush at all): NO (GPU 72702 us on 2 MB by one thread; sum did not match: got 0x17540000, expected 0x72e93000)
+  [all: 156.5 ms] visibility of a CPU write to the GPU
+  dependent GPU read: 811 ns
+  the GPU read what the CPU wrote and returned the result: YES (sum 0x01000000, expected 0x01000000; end 33554432, expected 33554432)
+  [all: 46.5 ms] chain of dependent reads
+  dependent read of a record -> VRAM catalog: 1058 ns
+  [all: 48.3 ms] record -> catalog
+  GPU -> CPU without a copy: visible after 27.5 us (best of 8; includes sending the command)
+  [all: 1.3 ms] GPU write -> CPU
+membench: the record -> catalog -> data chain, all in VRAM, one thread
+membench: descriptors
+membench: a texture by index from a record (bindless, SM 6.6), one thread
+membench: done
+exit: exit=0 (placement:WB)
+membench: memory placements (a 128 MB buffer); step: placement:EXIST
+== EXISTING READWRITE: an opened heap on VirtualAlloc memory (OpenExistingHeapFromAddress1): 0x00000000 ==
+  placed buffer: 0x00000000
+  Map: 0x00000000, pointer equal to the original (offset +0 bytes)
+== EXISTING (the title's memory opened as a heap) ==
+  CPU write: 14.6 GB/s
+  CPU read of 16 MB: 16.12 GB/s
+  [all: 10.3 ms] CPU write and read
+  GPU reads a stream: 13.2 GB/s (20.411 ms per 256 MB)
+  [all: 558.7 ms] GPU read bandwidth
+  the GPU sees a CPU write (with no flush at all): NO (GPU 73427 us on 2 MB by one thread; sum did not match: got 0x17540000, expected 0x72e93000)
+  [all: 156.7 ms] visibility of a CPU write to the GPU
+  dependent GPU read: 803 ns
+  the GPU read what the CPU wrote and returned the result: YES (sum 0x01000000, expected 0x01000000; end 33554432, expected 33554432)
+  [all: 44.9 ms] chain of dependent reads
+  dependent read of a record -> VRAM catalog: 1040 ns
+  [all: 47.9 ms] record -> catalog
+  GPU -> CPU without a copy: visible after 27.4 us (best of 8; includes sending the command)
+  [all: 1.1 ms] GPU write -> CPU
+== EXISTING WRITECOMBINE: VirtualAlloc FAIL 87 ==
+membench: the record -> catalog -> data chain, all in VRAM, one thread
+membench: descriptors
+membench: a texture by index from a record (bindless, SM 6.6), one thread
+membench: done
+exit: exit=0 (placement:EXIST)
+membench: memory placements (a 128 MB buffer); step: desc
+  [UPLOAD] heap type 2, cpu page 0, pool 0
+== UPLOAD (staging: write-combine RAM) ==
+  [CUSTOM WC L0 (write-combine RAM)] heap type 4, cpu page 2, pool 1
+== CUSTOM WC L0 (write-combine RAM) ==
+  FAIL CUSTOM WC L1 (VRAM through the BAR): 0x80070057
+== CUSTOM WC L1 (VRAM through the BAR) ==
+  (buffer not created)
+  [CUSTOM WB L0 (write-back RAM)] heap type 4, cpu page 3, pool 1
+== CUSTOM WB L0 (write-back RAM) ==
+  [DEFAULT] heap type 1, cpu page 0, pool 0
+== DEFAULT (VRAM) ==
+== EXISTING READWRITE: an opened heap on VirtualAlloc memory (OpenExistingHeapFromAddress1): 0x00000000 ==
+  placed buffer: 0x00000000
+  Map: 0x00000000, pointer equal to the original (offset +0 bytes)
+== EXISTING (the title's memory opened as a heap) ==
+== EXISTING WRITECOMBINE: VirtualAlloc FAIL 87 ==
+membench: the record -> catalog -> data chain, all in VRAM, one thread
+membench: descriptors
+  heaps of 1,000,000 descriptors: shader-visible 0x00000000, staging 0x00000000, step 32 bytes
+  a heap of 2,097,152 descriptors: 0x80070057
+  CreateShaderResourceView (texture, shader-visible): 252 ns
+  CreateShaderResourceView with a different mip (shader-visible): 258 ns
+  CreateConstantBufferView (shader-visible): 27 ns
+  CopyDescriptorsSimple(1) staging -> shader-visible: 8 ns
+  CopyDescriptorsSimple(1) inside shader-visible: 2647 ns
+  CopyDescriptors(64): 7 ns per descriptor
+membench: a texture by index from a record (bindless, SM 6.6), one thread
+membench: done
+exit: exit=0 (desc)
+membench: memory placements (a 128 MB buffer); step: bindless
+  [UPLOAD] heap type 2, cpu page 0, pool 0
+== UPLOAD (staging: write-combine RAM) ==
+  [CUSTOM WC L0 (write-combine RAM)] heap type 4, cpu page 2, pool 1
+== CUSTOM WC L0 (write-combine RAM) ==
+  FAIL CUSTOM WC L1 (VRAM through the BAR): 0x80070057
+== CUSTOM WC L1 (VRAM through the BAR) ==
+  (buffer not created)
+  [CUSTOM WB L0 (write-back RAM)] heap type 4, cpu page 3, pool 1
+== CUSTOM WB L0 (write-back RAM) ==
+  [DEFAULT] heap type 1, cpu page 0, pool 0
+== DEFAULT (VRAM) ==
+== EXISTING READWRITE: an opened heap on VirtualAlloc memory (OpenExistingHeapFromAddress1): 0x00000000 ==
+  placed buffer: 0x00000000
+  Map: 0x00000000, pointer equal to the original (offset +0 bytes)
+== EXISTING (the title's memory opened as a heap) ==
+== EXISTING WRITECOMBINE: VirtualAlloc FAIL 87 ==
+membench: the record -> catalog -> data chain, all in VRAM, one thread
+membench: descriptors
+membench: a texture by index from a record (bindless, SM 6.6), one thread
+  [idx] heap type 1, cpu page 0, pool 0
+  static texture, the address depends on the previous result: 174 ns per texel
+  record index -> ResourceDescriptorHeap -> texel: 224 ns per step (difference +51 ns)
+  (the result is zero: the sanity check failed)
+membench: done
+exit: exit=0 (bindless)

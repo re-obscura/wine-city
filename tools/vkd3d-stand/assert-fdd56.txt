@@ -1,0 +1,10 @@
+== debug stand (asserts on): CFGStructurizer::visit invariant
+Breakpoint 1.1, 0x00007ffff7a1f0aa in __assert_fail () from /lib64/libc.so.6
+#0  0x00007ffff7a1f0aa in __assert_fail () from /lib64/libc.so.6
+#1  0x00000000004061e1 in dxil_spv::CFGStructurizer::visit (this=0x7fffffffb540, entry=...) at subprojects/dxil-spirv/cfg_structurizer.cpp:3489
+#2  0x000000000049bd4d in dxil_spv::CFGStructurizer::visit (this=0x7fffffffb540, entry=...) at subprojects/dxil-spirv/cfg_structurizer.cpp:3499
+#3  0x000000000049bd4d in dxil_spv::CFGStructurizer::visit (this=0x7fffffffb540, entry=...) at subprojects/dxil-spirv/cfg_structurizer.cpp:3499
+#4  0x000000000049bd4d in dxil_spv::CFGStructurizer::visit (this=0x7fffffffb540, entry=...) at subprojects/dxil-spirv/cfg_structurizer.cpp:3499
+#5  0x000000000049bd4d in dxil_spv::CFGStructurizer::visit (this=0x7fffffffb540, entry=...) at subprojects/dxil-spirv/cfg_structurizer.cpp:3499
+#6  0x000000000049bd4d in dxil_spv::CFGStructurizer::visit (this=0x7fffffffb540, entry=...) at subprojects/dxil-spirv/cfg_structurizer.cpp:3499
+#7  0x000000000049bd4d in dxil_spv::CFGStructurizer::visit (this=0x7fffffffb540, entry=...) at subprojects/dxil-spirv/cfg_structurizer.cpp:3499

@@ -1,0 +1,658 @@
+11-30 23:30:14 wave 90 (control) start: env: <none> | available 16 GB | rustc running: 0
+unit=victory-wave90 rc=0 active=active
+11-30 23:36:36 wave 90 (control) end: ended by hand | PROVAL (): none | last 5 minutes, all    n= 22  fps  1.55  frame  641.7 = prep 417.1 + GPU    0.0 + back  36.1 | draws  1394  dropped  228  making   0 | 2060 VRAM MiB 3476-3814 | power 9 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+11-30 23:36:36 queue.stop found before wave 91: the queue ends
+11-30 23:36:44 queue done
+11-30 23:36:44 queue done
+11-30 23:37:40 wave 90 (control): waiting for a quiet machine (build processes 11, load 17)
+11-30 23:38:10 queue.stop found before wave 90: the queue ends
+11-30 23:38:10 queue done
+12-01 01:22:03 wave 90 (control): waiting for a quiet machine (build processes 4, load 1)
+12-01 01:23:10 wave 90 (control): waiting for a quiet machine (build processes 0, load 0)
+12-01 01:23:25 wave 90 (control) start: env: <none> | available 23 GB | rustc running: 0
+unit=victory-wave90 rc=0 active=active
+12-01 01:33:03 wave 90 (control) end: 01:31:25 TIMEUP after 480 s | PROVAL (n=12 lines over 60 s): fps  8.00  frame  125.4 = prep  39.1 + GPU   61.1 + back  13.2 | rest  11.9 | draws  3800  dropped   82  making   0 | last 5 minutes, all    n= 57  fps 10.20  frame   98.3 = prep  43.5 + GPU   18.4 + back  13.5 | draws  3360  dropped  119  making   0 | 2060 VRAM MiB 4459-4719 | power 45 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-01 01:33:03 wave 90 (control) 8 min: run 480 s, 85 lines, last at 477 s | last 5 min: 10.1 fps (n=56 99 ms = 43.2 + 18.4 + 14) | heavy: 10.1 fps (n=53, 10 scenes, median 3388 draws; 99 ms = 43.5 + 18.6 + 14) | last minute: 8.0 fps (n=11 126 ms = 39.0 + 61.3 + 14) | settles 19.5 ms: title memory read 0.0, sync or present 12.3, lists in the air 3.8
+12-01 01:33:03 wave 202 (fill-title): waiting for a quiet machine (build processes 0, load 1)
+12-01 01:33:19 wave 202 (fill-title) start: env: VICTORY_FILL_TITLE=1 | available 25 GB | rustc running: 0
+unit=victory-wave202 rc=0 active=active
+12-01 01:42:18 wave 202 (fill-title) end: 01:40:41 HANG: no frame for 127 s (last 4012 draws/frame) | PROVAL (n=17 lines over 236 s): fps  8.80  frame  113.1 = prep  57.1 + GPU    6.0 + back  17.2 | rest  32.8 | draws  3959  dropped  154  making   0 | last 5 minutes, all    n= 46  fps 10.75  frame   93.2 = prep  46.8 + GPU    4.8 + back  15.3 | draws  2614  dropped  153  making   0 | 2060 VRAM MiB 4833-5089 | power 43 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-01 01:42:19 wave 202 (fill-title) 8 min: run 480 s, 59 lines, last at 315 s | last 5 min: 9.5 fps (n=26 105 ms = 48.0 + 8.7 + 16) | heavy: 9.4 fps (n=30, 11 scenes, median 3198 draws; 105 ms = 50.4 + 7.3 + 17) | last minute: none | settles 13.8 ms: title memory read 0.0, sync or present 8.1, lists in the air 1.6
+12-01 01:42:19 wave 203 (committed-query-virtualquery): waiting for a quiet machine (build processes 0, load 1)
+12-01 01:42:34 wave 203 (committed-query-virtualquery) start: env: VICTORY_COMMITTED_QUERY=0 | available 25 GB | rustc running: 0
+unit=victory-wave203 rc=0 active=active
+12-01 01:52:11 wave 203 (committed-query-virtualquery) end: 01:50:34 TIMEUP after 480 s | PROVAL (n=13 lines over 65 s): fps  8.40  frame  119.3 = prep  37.6 + GPU   59.2 + back  12.8 | rest   9.7 | draws  3790  dropped   90  making   0 | last 5 minutes, all    n= 57  fps  9.70  frame  103.3 = prep  44.2 + GPU   20.2 + back  14.2 | draws  3703  dropped  116  making   0 | 2060 VRAM MiB 4873-4985 | power 46 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-01 01:52:12 wave 203 (committed-query-virtualquery) 8 min: run 480 s, 89 lines, last at 478 s | last 5 min: 9.8 fps (n=56 103 ms = 44.1 + 20.4 + 14) | heavy: 9.4 fps (n=55, 16 scenes, median 3792 draws; 106 ms = 46.3 + 15.6 + 15) | last minute: 8.2 fps (n=11 123 ms = 36.4 + 60.9 + 13) | settles 19.7 ms: title memory read 0.0, sync or present 12.5, lists in the air 3.7
+12-01 01:52:12 wave 204 (land-threads-12-fetch-6): waiting for a quiet machine (build processes 0, load 1)
+12-01 01:52:27 wave 204 (land-threads-12-fetch-6) start: env: VICTORY_LAND_THREADS=12 VICTORY_FETCH_BATCH_MS=6 | available 25 GB | rustc running: 0
+unit=victory-wave204 rc=0 active=active
+12-01 02:02:04 wave 204 (land-threads-12-fetch-6) end: 02:00:27 TIMEUP after 480 s | PROVAL (n=13 lines over 65 s): fps  8.10  frame  122.9 = prep  41.4 + GPU   60.3 + back  18.8 | rest   2.4 | draws  4074  dropped  255  making   0 | last 5 minutes, all    n= 57  fps  9.40  frame  106.8 = prep  44.6 + GPU   14.5 + back  17.8 | draws  3631  dropped  141  making   0 | 2060 VRAM MiB 4869-4999 | power 46 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-01 02:02:04 wave 204 (land-threads-12-fetch-6) 8 min: run 480 s, 88 lines, last at 474 s | last 5 min: 9.4 fps (n=56 106 ms = 44.6 + 14.6 + 18) | heavy: 9.2 fps (n=56, 13 scenes, median 3824 draws; 109 ms = 47.2 + 13.7 + 18) | last minute: 7.9 fps (n=11 126 ms = 40.2 + 61.3 + 19) | settles 15.7 ms: title memory read 0.0, sync or present 9.7, lists in the air 2.0
+12-01 02:02:05 wave 205 (refresh-front): waiting for a quiet machine (build processes 0, load 1)
+12-01 02:02:20 wave 205 (refresh-front) start: env: VICTORY_REFRESH_FRONT=1 | available 25 GB | rustc running: 0
+unit=victory-wave205 rc=0 active=active
+12-01 02:11:58 wave 205 (refresh-front) end: 02:10:21 TIMEUP after 481 s | PROVAL (n=14 lines over 71 s): fps  8.25  frame  121.6 = prep  37.2 + GPU   59.2 + back  17.5 | rest   7.6 | draws  3774  dropped   84  making   0 | last 5 minutes, all    n= 57  fps  9.70  frame  103.6 = prep  43.1 + GPU   18.3 + back  16.7 | draws  3410  dropped  110  making   0 | 2060 VRAM MiB 4829-4956 | power 46 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-01 02:11:58 wave 205 (refresh-front) 8 min: run 480 s, 89 lines, last at 475 s | last 5 min: 9.7 fps (n=56 104 ms = 43.3 + 17.9 + 17) | heavy: 9.4 fps (n=56, 12 scenes, median 3465 draws; 107 ms = 44.9 + 17.2 + 17) | last minute: 8.1 fps (n=11 124 ms = 36.1 + 59.3 + 18) | settles 18.4 ms: title memory read 0.0, sync or present 12.1, lists in the air 3.5
+12-01 02:11:59 wave 206 (ask-alone-fast): waiting for a quiet machine (build processes 0, load 1)
+12-01 02:12:14 wave 206 (ask-alone-fast) start: env: VICTORY_ASK_ALONE_FAST=1 | available 25 GB | rustc running: 0
+unit=victory-wave206 rc=0 active=active
+12-01 02:20:03 wave 206 (ask-alone-fast) end: 02:18:25 HANG: no frame for 123 s (last 2912 draws/frame) | PROVAL (n=6 lines over 149 s): fps 10.05  frame   99.5 = prep  52.7 + GPU   12.6 + back  23.7 | rest  10.6 | draws  4440  dropped  120  making   0 | last 5 minutes, all    n= 34  fps 10.85  frame   91.8 = prep  48.3 + GPU    4.5 + back  14.0 | draws  2562  dropped  162  making   0 | 2060 VRAM MiB 4875-4879 | power 34 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-01 02:20:03 wave 206 (ask-alone-fast) 8 min: run 480 s, 46 lines, last at 248 s | last 5 min: 10.0 fps (n=13 100 ms = 51.9 + 10.2 + 15) | heavy: 10.1 fps (n=20, 6 scenes, median 2896 draws; 100 ms = 59.8 + 6.0 + 17) | last minute: none | settles 7.8 ms: title memory read 0.0, sync or present 6.2, lists in the air 0.0
+12-01 02:20:03 wave 207 (ask-trim): waiting for a quiet machine (build processes 0, load 0)
+12-01 02:20:18 wave 207 (ask-trim) start: env: VICTORY_ASK_TRIM=1 | available 25 GB | rustc running: 0
+unit=victory-wave207 rc=0 active=active
+12-01 02:29:56 wave 207 (ask-trim) end: 02:28:18 TIMEUP after 480 s | PROVAL (n=13 lines over 65 s): fps  8.10  frame  123.5 = prep  35.8 + GPU   65.2 + back  16.8 | rest   5.7 | draws  3698  dropped   84  making   0 | last 5 minutes, all    n= 57  fps 10.10  frame   99.0 = prep  41.3 + GPU   17.0 + back  14.9 | draws  3616  dropped  114  making   0 | 2060 VRAM MiB 4893-5041 | power 46 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-01 02:29:56 wave 207 (ask-trim) 8 min: run 480 s, 89 lines, last at 476 s | last 5 min: 10.1 fps (n=56 98 ms = 41.3 + 17.7 + 15) | heavy: 9.3 fps (n=55, 16 scenes, median 3645 draws; 108 ms = 43.8 + 18.4 + 16) | last minute: 8.1 fps (n=11 124 ms = 35.7 + 66.6 + 17) | settles 17.9 ms: title memory read 0.0, sync or present 11.4, lists in the air 3.2
+12-01 02:29:56 wave 208 (ask-skip): waiting for a quiet machine (build processes 0, load 1)
+12-01 02:30:12 wave 208 (ask-skip) start: env: VICTORY_ASK_SKIP=1 | available 25 GB | rustc running: 0
+unit=victory-wave208 rc=0 active=active
+12-01 02:37:40 wave 208 (ask-skip) end: 02:36:02 HANG: no frame for 125 s (last 2568 draws/frame) | PROVAL (n=8 lines over 142 s): fps  8.10  frame  123.5 = prep  68.9 + GPU    4.5 + back  19.1 | rest  31.0 | draws  3966  dropped  341  making   0 | last 5 minutes, all    n= 29  fps 11.60  frame   86.3 = prep  55.8 + GPU    3.8 + back  13.1 | draws  1851  dropped  178  making   0 | 2060 VRAM MiB 4847-4849 | power 34 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-01 02:37:40 wave 208 (ask-skip) 8 min: run 480 s, 42 lines, last at 225 s | last 5 min: 8.6 fps (n=9 116 ms = 70.1 + 4.7 + 15) | heavy: 8.9 fps (n=14, 7 scenes, median 3204 draws; 112 ms = 67.8 + 3.8 + 18) | last minute: none | settles 3.5 ms: title memory read 0.0, sync or present 2.2, lists in the air 0.0
+12-01 02:37:40 wave 209 (guard-hot): waiting for a quiet machine (build processes 0, load 1)
+12-01 02:37:56 wave 209 (guard-hot) start: env: VICTORY_GUARD_HOT=1 | available 25 GB | rustc running: 0
+unit=victory-wave209 rc=0 active=active
+12-01 02:47:34 wave 209 (guard-hot) end: 02:45:56 TIMEUP after 480 s | PROVAL (n=5 lines over 64 s): fps  7.00  frame  141.9 = prep  38.8 + GPU   82.5 + back  12.7 | rest   7.9 | draws  3333  dropped  112  making   0 | last 5 minutes, all    n= 57  fps  9.80  frame  102.0 = prep  42.9 + GPU   16.3 + back  13.9 | draws  2968  dropped  118  making   0 | 2060 VRAM MiB 4907-5029 | power 47 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-01 02:47:34 wave 209 (guard-hot) 8 min: run 480 s, 89 lines, last at 477 s | last 5 min: 9.8 fps (n=57 102 ms = 42.9 + 16.3 + 14) | heavy: 9.7 fps (n=54, 10 scenes, median 3316 draws; 103 ms = 43.3 + 17.0 + 15) | last minute: 7.0 fps (n=3 142 ms = 36.2 + 85.3 + 13) | settles 16.9 ms: title memory read 0.0, sync or present 12.2, lists in the air 3.1
+12-01 02:47:34 wave 91 (leave-out-defrag-heathaze): waiting for a quiet machine (build processes 0, load 1)
+12-01 02:47:50 wave 91 (leave-out-defrag-heathaze) start: env: VICTORY_SKIP_PIPELINES=02384a60fda6f2d0,731a39171b568298 | available 25 GB | rustc running: 0
+unit=victory-wave91 rc=0 active=active
+12-01 02:57:28 wave 91 (leave-out-defrag-heathaze) end: 02:55:50 TIMEUP after 480 s | PROVAL (n=13 lines over 65 s): fps  8.10  frame  124.1 = prep  38.6 + GPU   62.5 + back  17.8 | rest   5.2 | draws  3908  dropped  282  making   0 | last 5 minutes, all    n= 57  fps  9.50  frame  105.0 = prep  44.0 + GPU   14.1 + back  16.7 | draws  3584  dropped  154  making   0 | 2060 VRAM MiB 4869-4976 | power 46 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-01 02:57:28 wave 91 (leave-out-defrag-heathaze) 8 min: run 480 s, 89 lines, last at 475 s | last 5 min: 9.6 fps (n=56 104 ms = 43.9 + 14.2 + 17) | heavy: 9.2 fps (n=54, 14 scenes, median 3732 draws; 108 ms = 46.2 + 14.2 + 17) | last minute: 7.9 fps (n=11 127 ms = 37.8 + 63.6 + 18) | settles 15.2 ms: title memory read 0.0, sync or present 10.4, lists in the air 1.6
+12-01 02:57:28 wave 92 (port-constants-off): waiting for a quiet machine (build processes 0, load 1)
+12-01 02:57:44 wave 92 (port-constants-off) start: env: VICTORY_PORT_CONSTANTS=0 | available 25 GB | rustc running: 0
+unit=victory-wave92 rc=0 active=active
+12-01 03:07:22 wave 92 (port-constants-off) end: 03:05:45 TIMEUP after 481 s | PROVAL (n=12 lines over 60 s): fps  7.05  frame  142.2 = prep  76.0 + GPU   51.7 + back  25.1 | rest -10.7 | draws  4160  dropped  140  making   0 | last 5 minutes, all    n= 12  fps  8.80  frame  113.7 = prep  93.8 + GPU    0.6 + back  30.3 | draws  1886  dropped  272  making   0 | 2060 VRAM MiB 4686-4869 | power 42 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-01 03:07:22 wave 92 (port-constants-off) 8 min: run 480 s, 88 lines, last at 478 s | last 5 min: 7.8 fps (n=56 129 ms = 91.2 + 7.0 + 29) | heavy: 7.5 fps (n=53, 5 scenes, median 3821 draws; 133 ms = 93.9 + 7.1 + 30) | last minute: 7.0 fps (n=11 144 ms = 75.0 + 52.6 + 25) | settles 5.7 ms: title memory read 0.0, sync or present 0.2, lists in the air 0.0
+12-01 03:07:22 wave 93 (pairs-sky-cloud): waiting for a quiet machine (build processes 0, load 2)
+12-01 03:07:38 wave 93 (pairs-sky-cloud) start: env: VICTORY_WAVE_PAIRS_ONLY=191ecaed66eea3b1,1d44a723bdebbf27,20b78ee12ecdb57d,240cb516c1af0bc3,31d703207b51549a,466ec41d3f9d24c0,56f3bf2d9388e5a7,65de113e23fa4fdd,804b342cb4b9d1e9,922e1d0ee1e19a85,ab5455fc6abb804f,abd7a22106898c66,b4b0427232707598,be6ce5d849d51127,ce79e9eba7ae0348,d7db57731ada919b,f133e35efed2a48a,fa0bd10a35bfef3c,5dc3b25986622949,6f225b641c5b0708,926c46bab3b86bd6,1aa247ed3653b616,ce2378e5e8711aad,b7953a05b189dfc1,71883e40620a567a,3c196d81eca7ff15,acf14a70f37fb012,f79824724d8e2daf,f0aa2b1e79275592,73ac67482f6b6a5d,8b9483919d8d5e99,a64f464c720ebaed,9938c251a313fe28,cf7a9d328289d2a8 VICTORY_PIPELINE_HANDOFF=1 | available 25 GB | rustc running: 0
+unit=victory-wave93 rc=0 active=active
+12-01 03:17:15 wave 93 (pairs-sky-cloud) end: 03:15:38 TIMEUP after 480 s | PROVAL (n=13 lines over 65 s): fps  8.20  frame  121.4 = prep  37.2 + GPU   61.5 + back  11.3 | rest  11.4 | draws  3921  dropped  279  making   0 | last 5 minutes, all    n= 57  fps  9.90  frame  101.3 = prep  45.3 + GPU   17.1 + back  14.6 | draws  3727  dropped  139  making   0 | 2060 VRAM MiB 4467-4629 | power 46 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-01 03:17:16 wave 93 (pairs-sky-cloud) 8 min: run 480 s, 86 lines, last at 477 s | last 5 min: 9.9 fps (n=57 101 ms = 45.3 + 17.1 + 15) | heavy: 9.2 fps (n=51, 10 scenes, median 3864 draws; 108 ms = 45.8 + 17.3 + 15) | last minute: 8.2 fps (n=11 122 ms = 37.2 + 64.7 + 11) | settles 18.3 ms: title memory read 0.0, sync or present 11.8, lists in the air 2.7
+12-01 03:17:16 wave 200 (folded-joins-lightatlas-out): waiting for a quiet machine (build processes 0, load 1)
+12-01 03:17:31 wave 200 (folded-joins-lightatlas-out) start: env: VICTORY_FOLDED_MASK_JOINS=1 VICTORY_WAVE_FOLDED_SKIP=lightAtlas VICTORY_PIPELINE_HANDOFF=1 | available 25 GB | rustc running: 0
+unit=victory-wave200 rc=0 active=active
+12-01 03:27:08 wave 200 (folded-joins-lightatlas-out) end: 03:25:31 TIMEUP after 480 s | PROVAL (n=13 lines over 65 s): fps  8.20  frame  122.1 = prep  44.5 + GPU   54.8 + back  18.1 | rest   4.7 | draws  4015  dropped  242  making   0 | last 5 minutes, all    n= 57  fps  9.50  frame  104.8 = prep  47.4 + GPU   13.4 + back  17.7 | draws  3628  dropped  125  making   0 | 2060 VRAM MiB 4585-4719 | power 45 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-01 03:27:08 wave 200 (folded-joins-lightatlas-out) 8 min: run 480 s, 87 lines, last at 480 s | last 5 min: 9.5 fps (n=57 105 ms = 47.4 + 13.4 + 18) | heavy: 9.4 fps (n=56, 12 scenes, median 3647 draws; 106 ms = 48.2 + 13.7 + 18) | last minute: 8.1 fps (n=12 123 ms = 44.7 + 56.2 + 18) | settles 15.5 ms: title memory read 0.0, sync or present 9.9, lists in the air 1.7
+12-01 03:27:09 wave 201 (folded-joins-lightatlas-out-no-shadowmask-force): waiting for a quiet machine (build processes 0, load 1)
+12-01 03:27:24 wave 201 (folded-joins-lightatlas-out-no-shadowmask-force) start: env: VICTORY_FOLDED_MASK_JOINS=1 VICTORY_WAVE_FOLDED_SKIP=lightAtlas VICTORY_WAVE_FOLDED_FORCE=CS_ShadowRenderTiled,CS_TransmissionVolumetrics VICTORY_PIPELINE_HANDOFF=1 | available 25 GB | rustc running: 0
+unit=victory-wave201 rc=0 active=active
+12-01 03:37:02 wave 201 (folded-joins-lightatlas-out-no-shadowmask-force) end: 03:35:24 TIMEUP after 480 s | PROVAL (n=15 lines over 85 s): fps  8.00  frame  125.1 = prep  38.8 + GPU   56.2 + back  14.0 | rest  16.1 | draws  4002  dropped  265  making   0 | last 5 minutes, all    n= 57  fps  9.70  frame  103.2 = prep  43.8 + GPU   16.3 + back  15.2 | draws  3561  dropped  126  making   0 | 2060 VRAM MiB 4543-4687 | power 45 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-01 03:37:02 wave 201 (folded-joins-lightatlas-out-no-shadowmask-force) 8 min: run 480 s, 86 lines, last at 475 s | last 5 min: 9.8 fps (n=56 102 ms = 43.8 + 16.4 + 15) | heavy: 9.5 fps (n=52, 15 scenes, median 3702 draws; 105 ms = 44.9 + 16.4 + 16) | last minute: 8.0 fps (n=11 125 ms = 38.1 + 61.3 + 14) | settles 17.1 ms: title memory read 0.0, sync or present 11.6, lists in the air 2.8
+12-01 03:37:02 wave 94 (render-scale-0667): waiting for a quiet machine (build processes 0, load 2)
+12-01 03:37:18 wave 94 (render-scale-0667) start: env: VICTORY_RENDER_SCALE=0.667 | available 25 GB | rustc running: 0
+unit=victory-wave94 rc=0 active=active
+12-01 03:46:56 wave 94 (render-scale-0667) end: 03:45:18 TIMEUP after 480 s | PROVAL (n=14 lines over 70 s): fps  8.55  frame  117.3 = prep  36.5 + GPU   54.5 + back  15.8 | rest  10.5 | draws  3768  dropped   90  making   0 | last 5 minutes, all    n= 57  fps  9.90  frame  100.6 = prep  42.3 + GPU   14.1 + back  14.9 | draws  3608  dropped  120  making   0 | 2060 VRAM MiB 4720-4850 | power 46 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-01 03:46:56 wave 94 (render-scale-0667) 8 min: run 480 s, 89 lines, last at 475 s | last 5 min: 9.9 fps (n=56 101 ms = 42.2 + 14.4 + 15) | heavy: 9.8 fps (n=56, 12 scenes, median 3731 draws; 102 ms = 44.0 + 14.4 + 15) | last minute: 8.4 fps (n=11 119 ms = 35.5 + 58.8 + 17) | settles 13.7 ms: title memory read 0.0, sync or present 9.7, lists in the air 1.8
+12-01 03:46:57 wave 95 (vkd3d-no-upload-hvv): waiting for a quiet machine (build processes 0, load 1)
+12-01 03:47:12 wave 95 (vkd3d-no-upload-hvv) start: env: VKD3D_CONFIG=no_upload_hvv | available 25 GB | rustc running: 0
+unit=victory-wave95 rc=0 active=active
+12-01 03:56:50 wave 95 (vkd3d-no-upload-hvv) end: 03:55:12 TIMEUP after 480 s | PROVAL (n=14 lines over 71 s): fps  8.25  frame  121.7 = prep  39.0 + GPU   62.4 + back  16.8 | rest   3.6 | draws  3722  dropped   98  making   0 | last 5 minutes, all    n= 57  fps  9.90  frame  101.3 = prep  42.5 + GPU   18.1 + back  16.8 | draws  3639  dropped  109  making   0 | 2060 VRAM MiB 4899-5021 | power 46 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-01 03:56:50 wave 95 (vkd3d-no-upload-hvv) 8 min: run 480 s, 89 lines, last at 479 s | last 5 min: 9.9 fps (n=57 101 ms = 42.5 + 18.1 + 17) | heavy: 9.2 fps (n=54, 12 scenes, median 3671 draws; 109 ms = 44.0 + 18.5 + 17) | last minute: 8.2 fps (n=11 123 ms = 38.6 + 65.2 + 17) | settles 16.5 ms: title memory read 0.0, sync or present 10.7, lists in the air 2.8
+12-01 03:56:50 wave 96 (wc-no-back): waiting for a quiet machine (build processes 0, load 2)
+12-01 03:57:06 wave 96 (wc-no-back) start: env: VICTORY_WC_NO_BACK=1 VICTORY_WC_NO_BACK_MIN_KB=1024 | available 25 GB | rustc running: 0
+unit=victory-wave96 rc=0 active=active
+12-01 04:06:43 wave 96 (wc-no-back) end: 04:05:06 TIMEUP after 480 s | PROVAL (n=8 lines over 58 s): fps  9.40  frame  107.5 = prep  40.0 + GPU   33.9 + back   8.4 | rest  25.3 | draws  3964  dropped  250  making   0 | last 5 minutes, all    n= 58  fps 10.10  frame   99.2 = prep  39.5 + GPU   18.5 + back   7.5 | draws  3018  dropped  142  making   0 | 2060 VRAM MiB 4925-5040 | power 46 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-01 04:06:44 wave 96 (wc-no-back) 8 min: run 480 s, 90 lines, last at 478 s | last 5 min: 10.2 fps (n=57 98 ms = 39.5 + 18.7 + 7) | heavy: 10.0 fps (n=57, 13 scenes, median 3109 draws; 100 ms = 40.8 + 18.4 + 8) | last minute: 7.9 fps (n=1 127 ms = 32.5 + 73.5 + 6) | settles 17.7 ms: title memory read 0.0, sync or present 12.7, lists in the air 1.0
+12-01 04:06:44 wave 97 (pool-reuse): waiting for a quiet machine (build processes 0, load 1)
+12-01 04:06:59 wave 97 (pool-reuse) start: env: VICTORY_TEXTURE_POOL=1 VICTORY_POOL_REUSE=1 | available 25 GB | rustc running: 0
+unit=victory-wave97 rc=0 active=active
+12-01 04:16:36 wave 97 (pool-reuse) end: 04:14:59 TIMEUP after 480 s | PROVAL (n=3 lines over 11 s): fps 10.40  frame   95.7 = prep  43.0 + GPU   19.3 + back  11.9 | rest  21.5 | draws  4010  dropped   87  making   0 | last 5 minutes, all    n= 57  fps 10.20  frame   98.1 = prep  41.5 + GPU   21.5 + back  13.3 | draws  3130  dropped  108  making   0 | 2060 VRAM MiB 5149-5270 | power 47 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-01 04:16:37 wave 97 (pool-reuse) 8 min: run 480 s, 89 lines, last at 478 s | last 5 min: 10.1 fps (n=56 99 ms = 41.5 + 21.7 + 13) | heavy: 10.0 fps (n=57, 10 scenes, median 3243 draws; 100 ms = 42.4 + 19.9 + 14) | last minute: none | settles 21.1 ms: title memory read 0.0, sync or present 13.9, lists in the air 3.9
+12-01 04:16:37 wave 98 (uav-fold): waiting for a quiet machine (build processes 0, load 1)
+12-01 04:16:52 wave 98 (uav-fold) start: env: VICTORY_UAV_FOLD=1 | available 25 GB | rustc running: 0
+unit=victory-wave98 rc=0 active=active
+12-01 04:26:29 wave 98 (uav-fold) end: 04:24:52 TIMEUP after 480 s | PROVAL (n=13 lines over 65 s): fps  8.20  frame  122.0 = prep  36.8 + GPU   61.6 + back  11.1 | rest  12.5 | draws  3879  dropped  128  making   0 | last 5 minutes, all    n= 57  fps  9.90  frame  101.4 = prep  45.1 + GPU   15.5 + back  15.9 | draws  3608  dropped  114  making   0 | 2060 VRAM MiB 4947-5034 | power 47 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-01 04:26:30 wave 98 (uav-fold) 8 min: run 480 s, 88 lines, last at 475 s | last 5 min: 9.9 fps (n=56 101 ms = 44.7 + 15.9 + 16) | heavy: 9.7 fps (n=58, 14 scenes, median 3658 draws; 103 ms = 47.5 + 15.4 + 16) | last minute: 8.0 fps (n=11 126 ms = 35.9 + 62.4 + 11) | settles 16.7 ms: title memory read 0.0, sync or present 11.0, lists in the air 3.4
+12-01 04:26:30 wave 99 (quiet-waits): waiting for a quiet machine (build processes 0, load 1)
+12-01 04:26:45 wave 99 (quiet-waits) start: env: VICTORY_QUIET_WAITS=1 | available 25 GB | rustc running: 0
+unit=victory-wave99 rc=0 active=active
+12-01 04:36:22 wave 99 (quiet-waits) end: 04:34:45 TIMEUP after 480 s | PROVAL (n=14 lines over 70 s): fps  8.20  frame  122.3 = prep  40.7 + GPU   53.8 + back  19.6 | rest   8.2 | draws  3810  dropped  268  making   0 | last 5 minutes, all    n= 57  fps  9.90  frame  101.1 = prep  42.6 + GPU   17.4 + back  15.5 | draws  3509  dropped  130  making   0 | 2060 VRAM MiB 4865-4964 | power 46 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-01 04:36:23 wave 99 (quiet-waits) 8 min: run 480 s, 89 lines, last at 478 s | last 5 min: 9.8 fps (n=56 102 ms = 42.6 + 18.0 + 16) | heavy: 9.4 fps (n=54, 13 scenes, median 3549 draws; 106 ms = 43.0 + 18.0 + 16) | last minute: 8.2 fps (n=11 123 ms = 40.2 + 53.9 + 20) | settles 18.3 ms: title memory read 0.0, sync or present 12.0, lists in the air 1.3
+12-01 04:36:23 wave 100 (shader-opt-licm): waiting for a quiet machine (build processes 0, load 2)
+12-01 04:36:38 wave 100 (shader-opt-licm) start: env: VICTORY_SHADER_OPT=1087 VICTORY_PIPELINE_HANDOFF=1 | available 25 GB | rustc running: 0
+unit=victory-wave100 rc=0 active=active
+12-01 04:41:24 wave 100 (shader-opt-licm) end: 04:39:47 HANG: no frame for 121 s (last 10 draws/frame) | PROVAL (): none |  | 2060 VRAM MiB 3175-3195 | power 9 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-01 04:41:24 wave 100 (shader-opt-licm) 8 min: run 480 s, 12 lines, last at 68 s | last 5 min: none | heavy: none | last minute: none | settles - ms: title memory read -, sync or present -, lists in the air -
+12-01 04:41:24 wave 101 (shader-opt-barriers): waiting for a quiet machine (build processes 0, load 1)
+12-01 04:41:39 wave 101 (shader-opt-barriers) start: env: VICTORY_SHADER_OPT=2111 VICTORY_PIPELINE_HANDOFF=1 | available 25 GB | rustc running: 0
+unit=victory-wave101 rc=0 active=active
+12-01 04:51:17 wave 101 (shader-opt-barriers) end: 04:49:40 TIMEUP after 481 s | PROVAL (n=13 lines over 65 s): fps  8.00  frame  124.4 = prep  42.9 + GPU   57.0 + back  17.1 | rest   7.4 | draws  4025  dropped  243  making   0 | last 5 minutes, all    n= 57  fps  9.80  frame  101.7 = prep  44.3 + GPU   18.5 + back  17.5 | draws  3579  dropped  135  making   0 | 2060 VRAM MiB 4532-4698 | power 45 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-01 04:51:17 wave 101 (shader-opt-barriers) 8 min: run 480 s, 86 lines, last at 480 s | last 5 min: 9.8 fps (n=57 102 ms = 44.3 + 18.5 + 18) | heavy: 9.0 fps (n=53, 8 scenes, median 3592 draws; 112 ms = 44.9 + 21.2 + 18) | last minute: 8.0 fps (n=12 125 ms = 42.6 + 57.4 + 17) | settles 17.0 ms: title memory read 0.0, sync or present 10.9, lists in the air 3.0
+12-01 04:51:18 wave 102 (shader-opt-licm-barriers): waiting for a quiet machine (build processes 0, load 1)
+12-01 04:51:33 wave 102 (shader-opt-licm-barriers) start: env: VICTORY_SHADER_OPT=3135 VICTORY_PIPELINE_HANDOFF=1 | available 25 GB | rustc running: 0
+unit=victory-wave102 rc=0 active=active
+12-01 05:01:11 wave 102 (shader-opt-licm-barriers) end: 04:59:33 TIMEUP after 480 s | PROVAL (n=1 lines over 0 s): fps 10.40  frame   95.7 = prep  42.1 + GPU   27.7 + back  15.8 | rest  10.1 | draws  4131  dropped  109  making   0 | last 5 minutes, all    n= 56  fps  9.70  frame  103.4 = prep  54.0 + GPU    7.1 + back  16.6 | draws  2844  dropped  116  making 112 | 2060 VRAM MiB 4145-4464 | power 38 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-01 05:01:11 wave 102 (shader-opt-licm-barriers) 8 min: run 480 s, 77 lines, last at 476 s | last 5 min: 9.8 fps (n=55 102 ms = 52.3 + 7.4 + 16) | heavy: 9.4 fps (n=38, 8 scenes, median 3560 draws; 106 ms = 57.2 + 9.6 + 17) | last minute: 10.4 fps (n=5 96 ms = 42.1 + 28.5 + 14) | settles 7.0 ms: title memory read 0.0, sync or present 3.2, lists in the air 0.0
+12-01 05:01:11 wave 103 (indirect-multi): waiting for a quiet machine (build processes 0, load 1)
+12-01 05:01:26 wave 103 (indirect-multi) start: env: VICTORY_INDIRECT_MULTI=1 | available 25 GB | rustc running: 0
+unit=victory-wave103 rc=0 active=active
+12-01 05:11:03 wave 103 (indirect-multi) end: 05:09:26 TIMEUP after 480 s | PROVAL (n=13 lines over 65 s): fps  8.30  frame  121.0 = prep  37.5 + GPU   62.2 + back  15.2 | rest   6.1 | draws  3753  dropped   86  making   0 | last 5 minutes, all    n= 57  fps  9.60  frame  104.3 = prep  41.8 + GPU   18.7 + back  16.0 | draws  3548  dropped  104  making   0 | 2060 VRAM MiB 4835-4963 | power 46 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-01 05:11:04 wave 103 (indirect-multi) 8 min: run 480 s, 89 lines, last at 478 s | last 5 min: 9.6 fps (n=57 104 ms = 41.8 + 18.7 + 16) | heavy: 9.2 fps (n=53, 14 scenes, median 3744 draws; 109 ms = 42.8 + 19.5 + 17) | last minute: 8.2 fps (n=11 122 ms = 37.0 + 62.8 + 14) | settles 16.8 ms: title memory read 0.0, sync or present 11.2, lists in the air 2.4
+12-01 05:11:04 wave 104 (address-uav-barriers): waiting for a quiet machine (build processes 0, load 1)
+12-01 05:11:19 wave 104 (address-uav-barriers) start: env: VICTORY_ADDRESS_UAV_BARRIERS=1 | available 25 GB | rustc running: 0
+unit=victory-wave104 rc=0 active=active
+12-01 05:20:56 wave 104 (address-uav-barriers) end: 05:19:19 TIMEUP after 480 s | PROVAL (n=14 lines over 71 s): fps  8.20  frame  122.2 = prep  38.0 + GPU   59.5 + back  15.4 | rest   9.1 | draws  3782  dropped  260  making   0 | last 5 minutes, all    n= 57  fps  9.50  frame  105.1 = prep  41.9 + GPU   20.3 + back  16.8 | draws  3646  dropped  145  making   0 | 2060 VRAM MiB 4879-4988 | power 46 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-01 05:20:57 wave 104 (address-uav-barriers) 8 min: run 480 s, 89 lines, last at 479 s | last 5 min: 9.5 fps (n=57 105 ms = 41.9 + 20.3 + 17) | heavy: 9.3 fps (n=52, 13 scenes, median 3808 draws; 107 ms = 43.8 + 20.8 + 18) | last minute: 8.2 fps (n=11 123 ms = 37.7 + 60.3 + 15) | settles 17.6 ms: title memory read 0.0, sync or present 12.2, lists in the air 3.0
+12-01 05:20:57 wave 105 (range-memo): waiting for a quiet machine (build processes 0, load 1)
+12-01 05:21:12 wave 105 (range-memo) start: env: VICTORY_RANGE_MEMO=1 | available 25 GB | rustc running: 0
+unit=victory-wave105 rc=0 active=active
+12-01 05:28:51 wave 105 (range-memo) end: 05:27:13 HANG: no frame for 125 s (last 3787 draws/frame) | PROVAL (n=11 lines over 159 s): fps  9.70  frame  103.2 = prep  58.3 + GPU    3.8 + back  20.0 | rest  21.1 | draws  3787  dropped  142  making   0 | last 5 minutes, all    n= 31  fps 11.10  frame   89.9 = prep  48.5 + GPU    3.8 + back  13.9 | draws  1754  dropped  160  making   0 | 2060 VRAM MiB 4863-5120 | power 40 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-01 05:28:51 wave 105 (range-memo) 8 min: run 480 s, 43 lines, last at 236 s | last 5 min: 8.7 fps (n=11 115 ms = 70.4 + 3.5 + 15) | heavy: 9.7 fps (n=15, 5 scenes, median 3589 draws; 103 ms = 64.6 + 3.5 + 18) | last minute: none | settles 6.0 ms: title memory read 0.0, sync or present 4.5, lists in the air 0.0
+12-01 05:28:51 wave 106 (merge-stripes): waiting for a quiet machine (build processes 0, load 0)
+12-01 05:29:06 wave 106 (merge-stripes) start: env: VICTORY_MERGE_STRIPES=1 | available 25 GB | rustc running: 0
+unit=victory-wave106 rc=0 active=active
+12-01 05:38:43 wave 106 (merge-stripes) end: 05:37:06 TIMEUP after 480 s | PROVAL (n=10 lines over 67 s): fps  8.75  frame  114.6 = prep  37.8 + GPU   58.3 + back  13.2 | rest   5.3 | draws  3170  dropped   91  making   0 | last 5 minutes, all    n= 58  fps  9.85  frame  101.8 = prep  41.2 + GPU   19.5 + back  15.8 | draws  3158  dropped  108  making   0 | 2060 VRAM MiB 4897-4991 | power 46 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-01 05:38:44 wave 106 (merge-stripes) 8 min: run 480 s, 89 lines, last at 475 s | last 5 min: 9.9 fps (n=57 101 ms = 41.1 + 19.9 + 16) | heavy: 9.4 fps (n=55, 15 scenes, median 3325 draws; 106 ms = 42.3 + 20.1 + 17) | last minute: 8.7 fps (n=7 115 ms = 36.9 + 61.4 + 11) | settles 18.3 ms: title memory read 0.0, sync or present 12.7, lists in the air 2.8
+12-01 05:38:44 wave 107 (texture-no-wait): waiting for a quiet machine (build processes 0, load 1)
+12-01 05:38:59 wave 107 (texture-no-wait) start: env: VICTORY_TEXTURE_NO_WAIT=1 | available 25 GB | rustc running: 0
+unit=victory-wave107 rc=0 active=active
+12-01 05:48:36 wave 107 (texture-no-wait) end: 05:46:59 TIMEUP after 480 s | PROVAL (n=14 lines over 70 s): fps  8.30  frame  120.1 = prep  38.5 + GPU   54.6 + back  13.7 | rest  13.2 | draws  3976  dropped  294  making   0 | last 5 minutes, all    n= 57  fps  9.70  frame  102.9 = prep  42.5 + GPU   17.8 + back  15.3 | draws  3622  dropped  124  making   0 | 2060 VRAM MiB 4931-5063 | power 46 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-01 05:48:37 wave 107 (texture-no-wait) 8 min: run 480 s, 89 lines, last at 477 s | last 5 min: 9.7 fps (n=57 103 ms = 42.5 + 17.8 + 15) | heavy: 9.2 fps (n=54, 11 scenes, median 3786 draws; 108 ms = 45.0 + 17.5 + 16) | last minute: 8.1 fps (n=11 123 ms = 37.5 + 59.2 + 14) | settles 17.0 ms: title memory read 0.0, sync or present 11.9, lists in the air 2.5
+12-01 05:48:37 wave 108 (heap-sync-first): waiting for a quiet machine (build processes 0, load 1)
+12-01 05:48:52 wave 108 (heap-sync-first) start: env: VICTORY_HEAP_SYNC_FIRST=1 | available 25 GB | rustc running: 0
+unit=victory-wave108 rc=0 active=active
+12-01 05:57:52 wave 108 (heap-sync-first) end: 05:56:15 HANG: no frame for 126 s (last 4591 draws/frame) | PROVAL (n=20 lines over 226 s): fps  9.15  frame  109.2 = prep  55.1 + GPU    8.2 + back  21.7 | rest  24.2 | draws  4202  dropped  144  making   0 | last 5 minutes, all    n= 47  fps 10.40  frame   95.9 = prep  54.2 + GPU    4.9 + back  19.2 | draws  2783  dropped  154  making   0 | 2060 VRAM MiB 4903-4917 | power 34 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-01 05:57:52 wave 108 (heap-sync-first) 8 min: run 480 s, 59 lines, last at 317 s | last 5 min: 9.2 fps (n=26 109 ms = 54.6 + 8.0 + 21) | heavy: 9.4 fps (n=30, 9 scenes, median 3491 draws; 107 ms = 56.6 + 6.4 + 21) | last minute: none | settles 8.1 ms: title memory read 0.0, sync or present 4.7, lists in the air 0.0
+12-01 05:57:53 wave 109 (land-skip): waiting for a quiet machine (build processes 0, load 0)
+12-01 05:58:08 wave 109 (land-skip) start: env: VICTORY_LAND_SKIP=1 | available 25 GB | rustc running: 0
+unit=victory-wave109 rc=0 active=active
+12-01 06:07:46 wave 109 (land-skip) end: 06:06:09 TIMEUP after 481 s | PROVAL (n=16 lines over 92 s): fps  8.10  frame  122.8 = prep  37.6 + GPU   59.2 + back  11.4 | rest  14.6 | draws  3958  dropped  240  making   0 | last 5 minutes, all    n= 57  fps  9.70  frame  103.4 = prep  42.3 + GPU   19.8 + back  13.4 | draws  3484  dropped  124  making   0 | 2060 VRAM MiB 4876-5004 | power 46 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-01 06:07:46 wave 109 (land-skip) 8 min: run 480 s, 89 lines, last at 480 s | last 5 min: 9.7 fps (n=57 103 ms = 42.3 + 19.8 + 13) | heavy: 9.6 fps (n=56, 14 scenes, median 3732 draws; 104 ms = 45.0 + 17.4 + 14) | last minute: 8.1 fps (n=12 124 ms = 37.2 + 60.7 + 11) | settles 17.9 ms: title memory read 0.0, sync or present 12.1, lists in the air 4.1
+12-01 06:07:47 wave 110 (texture-stage-24): waiting for a quiet machine (build processes 0, load 1)
+12-01 06:08:02 wave 110 (texture-stage-24) start: env: VICTORY_TEXTURE_STAGE_MS=24 | available 25 GB | rustc running: 0
+unit=victory-wave110 rc=0 active=active
+12-01 06:17:39 wave 110 (texture-stage-24) end: 06:16:02 TIMEUP after 480 s | PROVAL (n=14 lines over 70 s): fps  8.20  frame  122.3 = prep  38.1 + GPU   62.2 + back  14.8 | rest   7.2 | draws  3870  dropped  105  making   0 | last 5 minutes, all    n= 57  fps  9.90  frame  101.1 = prep  43.2 + GPU   17.4 + back  15.8 | draws  3772  dropped  116  making   0 | 2060 VRAM MiB 4889-5015 | power 46 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-01 06:17:39 wave 110 (texture-stage-24) 8 min: run 480 s, 89 lines, last at 476 s | last 5 min: 9.9 fps (n=57 101 ms = 43.2 + 17.4 + 16) | heavy: 9.5 fps (n=56, 13 scenes, median 3808 draws; 105 ms = 45.0 + 17.4 + 16) | last minute: 8.0 fps (n=11 125 ms = 37.0 + 63.4 + 16) | settles 17.9 ms: title memory read 0.0, sync or present 11.3, lists in the air 2.9
+12-01 06:17:40 wave 111 (wide-merge): waiting for a quiet machine (build processes 0, load 1)
+12-01 06:17:55 wave 111 (wide-merge) start: env: VICTORY_WIDE_MERGE=1 | available 25 GB | rustc running: 0
+unit=victory-wave111 rc=0 active=active
+12-01 06:27:33 wave 111 (wide-merge) end: 06:25:56 TIMEUP after 480 s | PROVAL (n=13 lines over 65 s): fps  8.00  frame  124.7 = prep  38.5 + GPU   57.6 + back  15.8 | rest  12.8 | draws  3970  dropped  239  making   0 | last 5 minutes, all    n= 57  fps  9.80  frame  102.3 = prep  42.4 + GPU   19.3 + back  15.9 | draws  3531  dropped  125  making   0 | 2060 VRAM MiB 4913-5027 | power 46 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-01 06:27:33 wave 111 (wide-merge) 8 min: run 480 s, 89 lines, last at 477 s | last 5 min: 9.9 fps (n=56 101 ms = 42.2 + 19.5 + 16) | heavy: 9.4 fps (n=51, 13 scenes, median 3954 draws; 106 ms = 43.4 + 21.0 + 17) | last minute: 8.0 fps (n=11 125 ms = 37.5 + 62.6 + 16) | settles 16.9 ms: title memory read 0.0, sync or present 10.7, lists in the air 2.5
+12-01 06:27:34 wave 112 (room-for-targets-768): waiting for a quiet machine (build processes 0, load 1)
+12-01 06:27:49 wave 112 (room-for-targets-768) start: env: VICTORY_CARD_ROOM_FOR_TARGETS_MB=768 | available 26 GB | rustc running: 0
+unit=victory-wave112 rc=0 active=active
+12-01 06:37:27 wave 112 (room-for-targets-768) end: 06:35:50 TIMEUP after 481 s | PROVAL (n=13 lines over 65 s): fps  8.20  frame  122.6 = prep  38.3 + GPU   63.4 + back  16.5 | rest   4.4 | draws  3807  dropped  106  making   0 | last 5 minutes, all    n= 57  fps  9.60  frame  104.3 = prep  44.5 + GPU   16.1 + back  16.5 | draws  3460  dropped  128  making   0 | 2060 VRAM MiB 4881-4999 | power 46 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-01 06:37:27 wave 112 (room-for-targets-768) 8 min: run 480 s, 88 lines, last at 475 s | last 5 min: 9.5 fps (n=56 105 ms = 44.4 + 17.2 + 17) | heavy: 9.3 fps (n=56, 13 scenes, median 3725 draws; 108 ms = 45.9 + 17.2 + 18) | last minute: 8.1 fps (n=11 123 ms = 37.1 + 64.0 + 17) | settles 16.6 ms: title memory read 0.0, sync or present 10.4, lists in the air 2.2
+12-01 06:37:28 wave 113 (pairs-tree-cull): waiting for a quiet machine (build processes 0, load 2)
+12-01 06:37:43 wave 113 (pairs-tree-cull) start: env: VICTORY_WAVE_PAIRS_ONLY=191ecaed66eea3b1,1d44a723bdebbf27,20b78ee12ecdb57d,240cb516c1af0bc3,31d703207b51549a,466ec41d3f9d24c0,56f3bf2d9388e5a7,65de113e23fa4fdd,804b342cb4b9d1e9,922e1d0ee1e19a85,ab5455fc6abb804f,abd7a22106898c66,b4b0427232707598,be6ce5d849d51127,ce79e9eba7ae0348,d7db57731ada919b,f133e35efed2a48a,fa0bd10a35bfef3c,5dc3b25986622949,6f225b641c5b0708,926c46bab3b86bd6,1aa247ed3653b616,ce2378e5e8711aad,b7953a05b189dfc1,71883e40620a567a,3c196d81eca7ff15,acf14a70f37fb012,f79824724d8e2daf,f0aa2b1e79275592,73ac67482f6b6a5d,55679a0547649d0b VICTORY_PIPELINE_HANDOFF=1 | available 25 GB | rustc running: 0
+unit=victory-wave113 rc=0 active=active
+12-01 06:45:11 wave 113 (pairs-tree-cull) end: 06:43:34 HANG: no frame for 129 s (last 4610 draws/frame) | PROVAL (n=6 lines over 127 s): fps  8.05  frame  123.6 = prep  69.4 + GPU    5.7 + back  10.1 | rest  38.4 | draws  4002  dropped  179  making  46 | last 5 minutes, all    n= 26  fps 10.90  frame   92.1 = prep  46.1 + GPU    4.8 + back  11.8 | draws  1769  dropped  158  making   0 | 2060 VRAM MiB 4266-4449 | power 34 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-01 06:45:11 wave 113 (pairs-tree-cull) 8 min: run 480 s, 38 lines, last at 222 s | last 5 min: 8.3 fps (n=8 124 ms = 68.4 + 3.1 + 13) | heavy: 7.9 fps (n=11, 4 scenes, median 3065 draws; 126 ms = 75.1 + 2.4 + 10) | last minute: none | settles 2.9 ms: title memory read 0.0, sync or present 1.5, lists in the air 0.0
+12-01 06:45:11 wave 114 (thin): waiting for a quiet machine (build processes 0, load 0)
+12-01 06:45:27 wave 114 (thin) start: env: VICTORY_THIN=1 | available 25 GB | rustc running: 0
+unit=victory-wave114 rc=0 active=active
+12-01 06:55:05 wave 114 (thin) end: 06:53:27 TIMEUP after 480 s | PROVAL (n=14 lines over 70 s): fps  8.00  frame  125.2 = prep  41.9 + GPU   60.6 + back  14.0 | rest   8.8 | draws  4018  dropped  242  making   0 | last 5 minutes, all    n= 57  fps  9.90  frame  100.8 = prep  46.2 + GPU   24.5 + back  16.6 | draws  3612  dropped  127  making   0 | 2060 VRAM MiB 4995-5143 | power 44 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-01 06:55:05 wave 114 (thin) 8 min: run 480 s, 89 lines, last at 479 s | last 5 min: 9.9 fps (n=57 101 ms = 46.2 + 24.5 + 17) | heavy: 9.9 fps (n=55, 11 scenes, median 3808 draws; 101 ms = 47.1 + 25.0 + 17) | last minute: 7.9 fps (n=12 127 ms = 41.7 + 61.4 + 14) | settles 23.4 ms: title memory read 0.5, sync or present 14.7, lists in the air 5.8
+12-01 06:55:06 wave 115 (title-priorities-0): waiting for a quiet machine (build processes 0, load 1)
+12-01 06:55:21 wave 115 (title-priorities-0) start: env: VICTORY_TITLE_PRIORITIES=0 | available 25 GB | rustc running: 0
+unit=victory-wave115 rc=0 active=active
+12-01 07:04:59 wave 115 (title-priorities-0) end: 07:03:21 TIMEUP after 480 s | PROVAL (n=14 lines over 71 s): fps  8.10  frame  123.9 = prep  39.0 + GPU   57.5 + back  15.9 | rest  11.5 | draws  3864  dropped   84  making   0 | last 5 minutes, all    n= 57  fps  9.90  frame  101.0 = prep  43.7 + GPU   16.0 + back  16.8 | draws  3400  dropped  104  making   0 | 2060 VRAM MiB 4957-5055 | power 46 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-01 07:04:59 wave 115 (title-priorities-0) 8 min: run 480 s, 89 lines, last at 477 s | last 5 min: 9.9 fps (n=56 101 ms = 43.7 + 16.6 + 17) | heavy: 9.9 fps (n=57, 9 scenes, median 3400 draws; 101 ms = 45.1 + 14.8 + 18) | last minute: 8.0 fps (n=11 126 ms = 38.9 + 60.4 + 17) | settles 15.0 ms: title memory read 0.0, sync or present 9.9, lists in the air 2.3
+12-01 07:05:00 wave 116 (texture-pool): waiting for a quiet machine (build processes 0, load 1)
+12-01 07:05:15 wave 116 (texture-pool) start: env: VICTORY_TEXTURE_POOL=1 | available 25 GB | rustc running: 0
+unit=victory-wave116 rc=0 active=active
+12-01 07:14:53 wave 116 (texture-pool) end: 07:13:15 TIMEUP after 480 s | PROVAL (n=3 lines over 11 s): fps 11.00  frame   91.3 = prep  39.2 + GPU   27.7 + back  11.6 | rest  12.8 | draws  3697  dropped  104  making   0 | last 5 minutes, all    n= 57  fps  9.30  frame  107.6 = prep  44.1 + GPU   21.3 + back  15.9 | draws  3036  dropped  114  making   0 | 2060 VRAM MiB 5133-5273 | power 46 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-01 07:14:53 wave 116 (texture-pool) 8 min: run 480 s, 90 lines, last at 480 s | last 5 min: 9.3 fps (n=57 108 ms = 44.1 + 21.3 + 16) | heavy: 9.2 fps (n=56, 12 scenes, median 3236 draws; 108 ms = 45.4 + 21.1 + 17) | last minute: 7.9 fps (n=1 127 ms = 39.2 + 54.8 + 14) | settles 21.0 ms: title memory read 0.0, sync or present 14.6, lists in the air 4.5
+12-01 07:14:53 wave 117 (levels-on-demand): waiting for a quiet machine (build processes 0, load 1)
+12-01 07:15:09 wave 117 (levels-on-demand) start: env: VICTORY_LEVELS_ON_DEMAND=1 | available 25 GB | rustc running: 0
+unit=victory-wave117 rc=0 active=active
+12-01 07:23:27 wave 117 (levels-on-demand) end: 07:21:50 HANG: no frame for 123 s (last 3284 draws/frame) | PROVAL (n=14 lines over 198 s): fps  7.35  frame  135.8 = prep  75.1 + GPU   18.2 + back  26.3 | rest  16.2 | draws  3442  dropped  150  making   0 | last 5 minutes, all    n= 38  fps  8.00  frame  125.2 = prep  67.7 + GPU    9.9 + back  23.6 | draws  2478  dropped  158  making   0 | 2060 VRAM MiB 5207-5251 | power 36 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-01 07:23:28 wave 117 (levels-on-demand) 8 min: run 480 s, 51 lines, last at 278 s | last 5 min: 7.5 fps (n=19 133 ms = 74.0 + 15.6 + 25) | heavy: 7.2 fps (n=23, 7 scenes, median 3234 draws; 138 ms = 76.0 + 16.8 + 27) | last minute: none | settles 16.9 ms: title memory read 0.0, sync or present 9.1, lists in the air 2.3
+12-01 07:23:28 wave 118 (vram-budget): waiting for a quiet machine (build processes 0, load 0)
+12-01 07:23:43 wave 118 (vram-budget) start: env: VICTORY_CARD_BUDGET_MB=3900 VICTORY_CARD_BUFFERS_MB=1024 | available 25 GB | rustc running: 0
+unit=victory-wave118 rc=0 active=active
+12-01 07:33:20 wave 118 (vram-budget) end: 07:31:43 TIMEUP after 480 s | PROVAL (n=13 lines over 72 s): fps  8.80  frame  113.9 = prep  38.2 + GPU   53.9 + back  18.5 | rest   3.3 | draws  3297  dropped  145  making   0 | last 5 minutes, all    n= 57  fps 10.00  frame   99.5 = prep  39.5 + GPU   18.3 + back  16.0 | draws  3292  dropped  130  making   0 | 2060 VRAM MiB 4931-5064 | power 46 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-01 07:33:21 wave 118 (vram-budget) 8 min: run 480 s, 90 lines, last at 479 s | last 5 min: 10.0 fps (n=57 100 ms = 39.5 + 18.3 + 16) | heavy: 9.5 fps (n=59, 13 scenes, median 3292 draws; 106 ms = 42.1 + 17.9 + 18) | last minute: 8.8 fps (n=10 114 ms = 37.7 + 54.9 + 18) | settles 19.8 ms: title memory read 0.0, sync or present 12.4, lists in the air 4.5
+12-01 07:33:21 wave 119 (card-awake): waiting for a quiet machine (build processes 0, load 1)
+12-01 07:33:36 wave 119 (card-awake) start: env: VICTORY_CARD_AWAKE=1 | available 25 GB | rustc running: 0
+unit=victory-wave119 rc=0 active=active
+12-01 07:43:13 wave 119 (card-awake) end: 07:41:36 TIMEUP after 480 s | PROVAL (n=16 lines over 91 s): fps  8.15  frame  123.0 = prep  40.0 + GPU   60.4 + back  17.9 | rest   4.7 | draws  3880  dropped   90  making   0 | last 5 minutes, all    n= 57  fps  9.70  frame  102.7 = prep  46.4 + GPU   14.9 + back  17.8 | draws  3517  dropped  112  making   0 | 2060 VRAM MiB 4887-5269 | power 46 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-01 07:43:14 wave 119 (card-awake) 8 min: run 480 s, 89 lines, last at 477 s | last 5 min: 9.7 fps (n=56 103 ms = 46.3 + 14.9 + 18) | heavy: 9.4 fps (n=58, 15 scenes, median 3648 draws; 107 ms = 48.3 + 13.6 + 19) | last minute: 8.0 fps (n=11 125 ms = 38.8 + 61.8 + 18) | settles 13.8 ms: title memory read 0.0, sync or present 9.1, lists in the air 1.5
+12-01 07:43:14 wave 120 (port-guard): waiting for a quiet machine (build processes 0, load 1)
+12-01 07:43:29 wave 120 (port-guard) start: env: VICTORY_PORT_GUARD=1 | available 25 GB | rustc running: 0
+unit=victory-wave120 rc=0 active=active
+12-01 07:52:39 wave 120 (port-guard) end: 07:51:02 HANG: no frame for 120 s (last 2017 draws/frame) | PROVAL (n=18 lines over 238 s): fps  9.75  frame  102.9 = prep  47.7 + GPU   12.9 + back  20.4 | rest  21.8 | draws  3814  dropped  134  making   0 | last 5 minutes, all    n= 50  fps 11.10  frame   90.0 = prep  45.7 + GPU    5.5 + back  17.8 | draws  2682  dropped  152  making   0 | 2060 VRAM MiB 4875-4895 | power 43 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-01 07:52:40 wave 120 (port-guard) 8 min: run 480 s, 62 lines, last at 333 s | last 5 min: 10.6 fps (n=29 94 ms = 45.9 + 13.3 + 19) | heavy: 10.4 fps (n=32, 10 scenes, median 3069 draws; 96 ms = 49.8 + 12.3 + 20) | last minute: none | settles 11.4 ms: title memory read 0.0, sync or present 6.8, lists in the air 0.6
+12-01 07:52:40 wave 121 (render-scale-050): waiting for a quiet machine (build processes 0, load 0)
+12-01 07:52:55 wave 121 (render-scale-050) start: env: VICTORY_RENDER_SCALE=0.5 | available 25 GB | rustc running: 0
+unit=victory-wave121 rc=0 active=active
+12-01 08:02:33 wave 121 (render-scale-050) end: 08:00:56 TIMEUP after 481 s | PROVAL (n=15 lines over 73 s): fps  8.60  frame  115.7 = prep  36.8 + GPU   51.4 + back  11.9 | rest  15.6 | draws  4030  dropped  186  making   0 | last 5 minutes, all    n= 57  fps 10.90  frame   92.1 = prep  40.7 + GPU   12.8 + back  12.6 | draws  3655  dropped  118  making   0 | 2060 VRAM MiB 4641-4732 | power 43 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-01 08:02:34 wave 121 (render-scale-050) 8 min: run 480 s, 89 lines, last at 476 s | last 5 min: 10.9 fps (n=57 92 ms = 40.7 + 12.8 + 13) | heavy: 10.3 fps (n=55, 16 scenes, median 3944 draws; 97 ms = 42.0 + 12.8 + 14) | last minute: 8.6 fps (n=11 116 ms = 35.9 + 54.8 + 10) | settles 11.4 ms: title memory read 0.0, sync or present 6.5, lists in the air 3.0
+12-01 08:02:34 wave 122 (texture-caps): waiting for a quiet machine (build processes 0, load 1)
+12-01 08:02:49 wave 122 (texture-caps) start: env: VICTORY_TEXTURE_MAX_DIM=1024 VICTORY_TEXTURE_MAX_DIM_AUX=512 | available 25 GB | rustc running: 0
+unit=victory-wave122 rc=0 active=active
+12-01 08:11:59 wave 122 (texture-caps) end: 08:10:22 HANG: no frame for 127 s (last 2575 draws/frame) | PROVAL (n=22 lines over 237 s): fps  9.50  frame  105.3 = prep  59.7 + GPU    7.7 + back  20.3 | rest  17.6 | draws  3479  dropped  166  making   0 | last 5 minutes, all    n= 49  fps 10.50  frame   95.6 = prep  53.1 + GPU    5.1 + back  19.2 | draws  2903  dropped  158  making   0 | 2060 VRAM MiB 5167-5199 | power 42 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-01 08:11:59 wave 122 (texture-caps) 8 min: run 480 s, 61 lines, last at 326 s | last 5 min: 9.9 fps (n=28 101 ms = 54.1 + 10.3 + 20) | heavy: 9.9 fps (n=35, 11 scenes, median 3126 draws; 101 ms = 59.4 + 8.0 + 20) | last minute: none | settles 10.0 ms: title memory read 0.0, sync or present 6.3, lists in the air 0.3
+12-01 08:11:59 wave 123 (submit-frames-2): waiting for a quiet machine (build processes 0, load 0)
+12-01 08:12:15 wave 123 (submit-frames-2) start: env: VICTORY_SUBMIT_FRAMES=2 | available 25 GB | rustc running: 0
+unit=victory-wave123 rc=0 active=active
+12-01 08:20:54 wave 123 (submit-frames-2) end: 08:19:17 HANG: no frame for 126 s (last 3307 draws/frame) | PROVAL (n=17 lines over 209 s): fps  9.50  frame  105.7 = prep  51.1 + GPU   11.1 + back  18.2 | rest  25.3 | draws  4501  dropped  130  making   0 | last 5 minutes, all    n= 43  fps 11.30  frame   88.3 = prep  44.9 + GPU    4.8 + back  15.9 | draws  2649  dropped  149  making   0 | 2060 VRAM MiB 4877-4892 | power 36 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-01 08:20:54 wave 123 (submit-frames-2) 8 min: run 480 s, 55 lines, last at 296 s | last 5 min: 10.1 fps (n=23 99 ms = 45.2 + 13.5 + 17) | heavy: 10.0 fps (n=27, 9 scenes, median 3307 draws; 100 ms = 52.9 + 7.3 + 18) | last minute: none | settles 12.6 ms: title memory read 0.0, sync or present 9.0, lists in the air 0.4
+12-01 08:20:54 two bad waves in a row: the queue stops
+12-01 08:20:54 queue done
+12-01 08:22:44 wave 301 (control-followup): waiting for a quiet machine (build processes 0, load 1)
+12-01 08:22:59 wave 301 (control-followup) start: env: <none> | available 23 GB | rustc running: 0
+unit=victory-wave301 rc=0 active=active
+12-01 08:32:37 wave 301 (control-followup) end: 08:30:59 TIMEUP after 480 s | PROVAL (n=15 lines over 226 s): fps  9.00  frame  110.5 = prep  47.1 + GPU   13.6 + back  20.6 | rest  29.2 | draws  4159  dropped  130  making   0 | last 5 minutes, all    n= 50  fps 10.80  frame   92.6 = prep  45.9 + GPU    6.2 + back  16.2 | draws  2550  dropped  152  making   0 | 2060 VRAM MiB 4815-4861 | power 38 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-01 08:32:37 wave 301 (control-followup) 8 min: run 480 s, 62 lines, last at 332 s | last 5 min: 10.1 fps (n=29 99 ms = 46.2 + 12.7 + 18) | heavy: 10.0 fps (n=29, 9 scenes, median 3093 draws; 100 ms = 48.6 + 12.7 + 20) | last minute: none | settles 11.8 ms: title memory read 0.0, sync or present 6.8, lists in the air 0.6
+12-01 08:32:37 wave 302 (dstorage-below): waiting for a quiet machine (build processes 0, load 0)
+12-01 08:32:53 wave 302 (dstorage-below) start: env: VICTORY_DSTORAGE_PRIORITY=below | available 25 GB | rustc running: 0
+unit=victory-wave302 rc=0 active=active
+12-01 08:42:31 wave 302 (dstorage-below) end: 08:40:53 TIMEUP after 480 s | PROVAL (n=14 lines over 71 s): fps  8.35  frame  119.9 = prep  38.5 + GPU   60.8 + back  17.1 | rest   3.5 | draws  3826  dropped  124  making   0 | last 5 minutes, all    n= 57  fps 10.50  frame   95.0 = prep  43.6 + GPU   17.3 + back  16.5 | draws  3389  dropped  114  making   0 | 2060 VRAM MiB 4858-4974 | power 47 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-01 08:42:31 wave 302 (dstorage-below) 8 min: run 480 s, 89 lines, last at 478 s | last 5 min: 10.5 fps (n=56 95 ms = 43.7 + 17.5 + 17) | heavy: 10.3 fps (n=57, 9 scenes, median 3389 draws; 97 ms = 44.0 + 17.3 + 17) | last minute: 8.0 fps (n=11 125 ms = 38.6 + 61.4 + 17) | settles 17.2 ms: title memory read 0.0, sync or present 10.7, lists in the air 2.7
+12-01 08:42:31 wave 303 (dstorage-workers-6): waiting for a quiet machine (build processes 0, load 1)
+12-01 08:42:47 wave 303 (dstorage-workers-6) start: env: VICTORY_DSTORAGE_WORKERS=6 | available 25 GB | rustc running: 0
+unit=victory-wave303 rc=0 active=active
+12-01 08:47:30 wave 303 (dstorage-workers-6) end: ended by hand | PROVAL (n=4 lines over 105 s): fps  9.80  frame  103.1 = prep  69.1 + GPU    1.9 + back  21.9 | rest  10.2 | draws  3117  dropped  341  making   0 | last 5 minutes, all    n= 22  fps 13.85  frame   73.6 = prep  45.5 + GPU    3.5 + back  12.8 | draws  1506  dropped  163  making   0 | 2060 VRAM MiB 4475-4549 | power 44 W | crash lines 2 | Xid(45 min) 0 | rustc seen: 0
+12-01 08:47:30 wave 303 (dstorage-workers-6) 8 min: run 480 s, 34 lines, last at 183 s | last 5 min: 8.0 fps (n=1 126 ms = 74.7 + 3.9 + 9) | heavy: 9.8 fps (n=8, 3 scenes, median 2948 draws; 103 ms = 69.6 + 2.6 + 20) | last minute: none | settles 1.4 ms: title memory read 0.0, sync or present 0.7, lists in the air 0.0
+12-01 08:47:30 wave 307 (land-threads-4): waiting for a quiet machine (build processes 0, load 2)
+12-01 08:47:45 wave 307 (land-threads-4) start: env: VICTORY_LAND_THREADS=4 | available 25 GB | rustc running: 0
+unit=victory-wave307 rc=0 active=active
+12-01 21:54:46 wave 310 (control-fix): waiting for a quiet machine (build processes 0, load 2)
+12-01 21:55:02 wave 310 (control-fix) start: env: <none> | available 22 GB | rustc running: 0
+unit=victory-wave310 rc=0 active=active
+12-01 22:02:20 wave 310 (control-fix) end: 22:00:43 HANG: no frame for 124 s (last 4799 draws/frame) | PROVAL (n=6 lines over 127 s): fps  7.70  frame  132.3 = prep  93.3 + GPU    2.7 + back  18.9 | rest  17.4 | draws  4230  dropped  376  making   0 | last 5 minutes, all    n= 28  fps 11.20  frame   89.8 = prep  56.2 + GPU    2.2 + back  13.4 | draws  1848  dropped  161  making   0 | 2060 VRAM MiB 4817-4829 | power 34 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-01 22:02:20 wave 310 (control-fix) 8 min: run 480 s, 40 lines, last at 217 s | last 5 min: 6.1 fps (n=7 164 ms = 101.0 + 0.6 + 13) | heavy: 8.5 fps (n=13, 5 scenes, median 2951 draws; 117 ms = 89.1 + 3.1 + 19) | last minute: none | settles 2.2 ms: title memory read 0.0, sync or present 0.5, lists in the air 0.0
+12-01 22:02:20 queue.stop found before wave 308: the queue ends
+12-01 22:02:20 queue done
+12-01 22:26:11 wave 311 (control-fix): waiting for a quiet machine (build processes 0, load 2)
+12-01 22:26:26 wave 311 (control-fix) start: env: <none> | available 23 GB | rustc running: 0
+unit=victory-wave311 rc=0 active=active
+12-01 22:36:04 wave 311 (control-fix) end: 22:34:26 TIMEUP after 480 s | PROVAL (n=14 lines over 70 s): fps  8.25  frame  120.9 = prep  43.9 + GPU   53.5 + back  16.3 | rest   7.2 | draws  3955  dropped  295  making   0 | last 5 minutes, all    n= 57  fps 10.10  frame   99.1 = prep  46.9 + GPU   11.0 + back  17.4 | draws  3398  dropped  138  making   0 | 2060 VRAM MiB 4817-4937 | power 46 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-01 22:36:04 wave 311 (control-fix) 8 min: run 480 s, 89 lines, last at 477 s | last 5 min: 10.1 fps (n=56 99 ms = 46.7 + 11.3 + 17) | heavy: 9.9 fps (n=57, 12 scenes, median 3400 draws; 101 ms = 49.4 + 10.1 + 18) | last minute: 8.1 fps (n=11 124 ms = 41.3 + 55.3 + 17) | settles 12.4 ms: title memory read 0.0, sync or present 8.1, lists in the air 0.6
+12-01 22:36:04 wave 308 (watch-chunk-64): waiting for a quiet machine (build processes 0, load 1)
+12-01 22:36:20 wave 308 (watch-chunk-64) start: env: VICTORY_WATCH_CHUNK_MB=64 | available 23 GB | rustc running: 0
+unit=victory-wave308 rc=0 active=active
+12-01 22:45:58 wave 308 (watch-chunk-64) end: 22:44:21 TIMEUP after 481 s | PROVAL (n=13 lines over 65 s): fps  7.80  frame  127.8 = prep  43.9 + GPU   52.0 + back  15.7 | rest  16.2 | draws  4002  dropped  228  making   0 | last 5 minutes, all    n= 57  fps  9.20  frame  109.3 = prep  45.5 + GPU   15.3 + back  17.4 | draws  3807  dropped  148  making   0 | 2060 VRAM MiB 4801-4950 | power 46 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-01 22:45:59 wave 308 (watch-chunk-64) 8 min: run 480 s, 89 lines, last at 477 s | last 5 min: 9.2 fps (n=56 109 ms = 45.5 + 15.8 + 18) | heavy: 9.0 fps (n=54, 15 scenes, median 3932 draws; 111 ms = 46.5 + 15.8 + 18) | last minute: 7.8 fps (n=11 128 ms = 45.4 + 55.2 + 17) | settles 12.4 ms: title memory read 0.0, sync or present 7.8, lists in the air 0.9
+12-01 22:45:59 queue.stop found before wave 309: the queue ends
+12-01 22:45:59 queue done
+12-01 23:47:18 wave 315 (control-dma-build): waiting for a quiet machine (build processes 2, load 2)
+12-01 23:48:35 wave 315 (control-dma-build) start: env: <none> | available 22 GB | rustc running: 0
+unit=victory-wave315 rc=0 active=active
+12-01 23:58:14 wave 315 (control-dma-build) end: 23:56:36 TIMEUP after 481 s | PROVAL (n=38 lines over 386 s): fps  9.00  frame  111.2 = prep  46.4 + GPU   18.8 + back  17.3 | rest  28.7 | draws  3900  dropped  213  making   0 | last 5 minutes, all    n= 57  fps  9.40  frame  106.4 = prep  47.2 + GPU   16.7 + back  16.1 | draws  3522  dropped  154  making   0 | 2060 VRAM MiB 4820-4976 | power 46 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-01 23:58:14 wave 315 (control-dma-build) 8 min: run 480 s, 89 lines, last at 478 s | last 5 min: 9.4 fps (n=57 106 ms = 47.2 + 16.7 + 16) | heavy: 9.2 fps (n=57, 13 scenes, median 3523 draws; 108 ms = 48.8 + 16.5 + 17) | last minute: 7.9 fps (n=11 126 ms = 39.6 + 62.9 + 12) | settles 14.1 ms: title memory read 0.0, sync or present 9.1, lists in the air 1.4
+12-01 23:58:14 wave 313 (dma-up): waiting for a quiet machine (build processes 0, load 2)
+12-01 23:58:30 wave 313 (dma-up) start: env: VICTORY_DMA_UP=1 | available 24 GB | rustc running: 0
+unit=victory-wave313 rc=0 active=active
+12-02 00:08:08 wave 313 (dma-up) end: 00:06:30 TIMEUP after 480 s | PROVAL (n=18 lines over 96 s): fps  8.20  frame  122.1 = prep  40.5 + GPU   60.3 + back  13.1 | rest   8.3 | draws  3908  dropped  257  making   0 | last 5 minutes, all    n= 57  fps  9.70  frame  103.5 = prep  44.7 + GPU   15.3 + back  15.7 | draws  3480  dropped  144  making   0 | 2060 VRAM MiB 4866-4960 | power 46 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-02 00:08:08 wave 313 (dma-up) 8 min: run 480 s, 89 lines, last at 476 s | last 5 min: 9.6 fps (n=56 104 ms = 44.8 + 15.4 + 16) | heavy: 9.5 fps (n=59, 11 scenes, median 3446 draws; 105 ms = 45.5 + 12.0 + 16) | last minute: 7.9 fps (n=11 127 ms = 39.0 + 62.4 + 12) | settles 16.9 ms: title memory read 0.0, sync or present 10.9, lists in the air 2.8
+12-02 00:08:09 wave 316 (land-off-frame): waiting for a quiet machine (build processes 0, load 1)
+12-02 00:08:24 wave 316 (land-off-frame) start: env: VICTORY_LAND_OFF_FRAME=1 | available 24 GB | rustc running: 0
+unit=victory-wave316 rc=0 active=active
+12-02 00:18:01 wave 316 (land-off-frame) end: 00:16:24 TIMEUP after 480 s | PROVAL (n=14 lines over 69 s): fps  8.20  frame  121.6 = prep  41.0 + GPU   53.4 + back  15.3 | rest  11.9 | draws  3876  dropped  116  making   0 | last 5 minutes, all    n= 57  fps  9.60  frame  104.0 = prep  43.3 + GPU   19.6 + back  18.1 | draws  3496  dropped  120  making   0 | 2060 VRAM MiB 4863-4987 | power 47 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-02 00:18:02 wave 316 (land-off-frame) 8 min: run 480 s, 89 lines, last at 477 s | last 5 min: 9.6 fps (n=56 104 ms = 43.1 + 20.5 + 18) | heavy: 9.5 fps (n=55, 12 scenes, median 3838 draws; 105 ms = 44.2 + 19.6 + 19) | last minute: 8.0 fps (n=11 125 ms = 40.5 + 54.9 + 13) | settles 19.0 ms: title memory read 0.0, sync or present 7.7, lists in the air 0.8
+12-02 00:18:02 wave 317 (dma-up-land-off): waiting for a quiet machine (build processes 0, load 2)
+12-02 00:18:17 wave 317 (dma-up-land-off) start: env: VICTORY_DMA_UP=1 VICTORY_LAND_OFF_FRAME=1 | available 24 GB | rustc running: 0
+unit=victory-wave317 rc=0 active=active
+12-02 00:27:38 wave 317 (dma-up-land-off) end: 00:26:00 HANG: no frame for 124 s (last 2102 draws/frame) | PROVAL (n=18 lines over 244 s): fps  9.25  frame  108.4 = prep  45.4 + GPU   24.2 + back  17.8 | rest  21.0 | draws  4326  dropped  138  making   0 | last 5 minutes, all    n= 51  fps 11.10  frame   89.9 = prep  45.3 + GPU    8.8 + back  16.1 | draws  2604  dropped  149  making   0 | 2060 VRAM MiB 4899-4931 | power 40 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-02 00:27:38 wave 317 (dma-up-land-off) 8 min: run 480 s, 63 lines, last at 339 s | last 5 min: 9.9 fps (n=31 101 ms = 46.3 + 14.7 + 17) | heavy: 9.6 fps (n=30, 11 scenes, median 3118 draws; 104 ms = 47.4 + 14.4 + 18) | last minute: none | settles 12.4 ms: title memory read 0.0, sync or present 5.7, lists in the air 0.3
+12-02 00:27:38 queue done
+12-02 00:42:38 wave 318 (control-bd5a2d6): waiting for a quiet machine (build processes 0, load 1)
+12-02 00:42:54 wave 318 (control-bd5a2d6) start: env: <none> | available 23 GB | rustc running: 0
+unit=victory-wave318 rc=0 active=active
+12-02 00:52:32 wave 318 (control-bd5a2d6) end: 00:50:54 TIMEUP after 480 s | PROVAL (n=13 lines over 64 s): fps  8.00  frame  124.8 = prep  43.5 + GPU   58.3 + back  19.2 | rest   3.8 | draws  3789  dropped  114  making   0 | last 5 minutes, all    n= 57  fps  9.70  frame  102.6 = prep  47.7 + GPU    9.3 + back  17.0 | draws  3380  dropped  121  making   0 | 2060 VRAM MiB 4726-4934 | power 46 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-02 00:52:32 wave 318 (control-bd5a2d6) 8 min: run 480 s, 88 lines, last at 475 s | last 5 min: 9.8 fps (n=56 102 ms = 47.5 + 10.4 + 17) | heavy: 9.5 fps (n=56, 18 scenes, median 3420 draws; 106 ms = 51.6 + 10.3 + 19) | last minute: 7.9 fps (n=11 127 ms = 43.5 + 59.0 + 20) | settles 13.8 ms: title memory read 0.0, sync or present 8.6, lists in the air 1.1
+12-02 00:52:32 wave 319 (fill-title): waiting for a quiet machine (build processes 0, load 2)
+12-02 00:52:48 wave 319 (fill-title) start: env: VICTORY_FILL_TITLE=1 | available 24 GB | rustc running: 0
+unit=victory-wave319 rc=0 active=active
+12-02 01:02:26 wave 319 (fill-title) end: 01:00:48 TIMEUP after 480 s | PROVAL (n=23 lines over 194 s): fps  2.30  frame  428.9 = prep 269.3 + GPU    0.0 + back  53.5 | rest 106.1 | draws  3640  dropped  142  making   0 | last 5 minutes, all    n= 35  fps  2.50  frame  399.2 = prep 258.6 + GPU    0.0 + back  53.5 | draws  3280  dropped  143  making   0 | 2060 VRAM MiB 3847-4003 | power 21 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-02 01:02:26 wave 319 (fill-title) 8 min: run 480 s, 83 lines, last at 480 s | last 5 min: 2.4 fps (n=53 420 ms = 274.5 + 0.0 + 47) | heavy: 2.5 fps (n=31, 7 scenes, median 3418 draws; 406 ms = 267.8 + 0.0 + 54) | last minute: 2.6 fps (n=8 390 ms = 255.9 + 0.0 + 50) | settles 0.0 ms: title memory read 0.0, sync or present 0.0, lists in the air 0.0
+12-02 01:02:26 wave 324 (card-batch): waiting for a quiet machine (build processes 0, load 8)
+12-02 01:02:42 wave 324 (card-batch) start: env: VICTORY_CARD_BATCH=1 | available 25 GB | rustc running: 0
+unit=victory-wave324 rc=0 active=active
+12-02 01:12:21 wave 324 (card-batch) end: 01:10:43 TIMEUP after 481 s | PROVAL (n=10 lines over 51 s): fps  6.60  frame  152.2 = prep  42.3 + GPU   69.9 + back   4.9 | rest  35.1 | draws  3884  dropped  106  making   0 | last 5 minutes, all    n= 56  fps  7.30  frame  136.7 = prep  48.2 + GPU   30.0 + back   4.7 | draws  3537  dropped  118  making   0 | 2060 VRAM MiB 5029-5177 | power 44 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-02 01:12:21 wave 324 (card-batch) 8 min: run 480 s, 88 lines, last at 478 s | last 5 min: 7.3 fps (n=56 137 ms = 48.2 + 30.0 + 5) | heavy: 7.1 fps (n=55, 18 scenes, median 3657 draws; 141 ms = 50.7 + 32.1 + 5) | last minute: 6.6 fps (n=10 152 ms = 42.3 + 69.9 + 5) | settles 28.3 ms: title memory read 0.0, sync or present 16.9, lists in the air 4.8
+12-02 01:12:21 wave 321 (committed-query-0): waiting for a quiet machine (build processes 0, load 3)
+12-02 01:12:37 wave 321 (committed-query-0) start: env: VICTORY_COMMITTED_QUERY=0 | available 24 GB | rustc running: 0
+unit=victory-wave321 rc=0 active=active
+12-02 01:22:14 wave 321 (committed-query-0) end: 01:20:37 TIMEUP after 481 s | PROVAL (n=13 lines over 65 s): fps  8.00  frame  125.7 = prep  42.4 + GPU   59.0 + back  14.8 | rest   9.5 | draws  3863  dropped  114  making   0 | last 5 minutes, all    n= 57  fps  9.30  frame  107.6 = prep  53.4 + GPU    8.5 + back  17.9 | draws  3480  dropped  120  making   0 | 2060 VRAM MiB 4656-4822 | power 44 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-02 01:22:14 wave 321 (committed-query-0) 8 min: run 480 s, 89 lines, last at 480 s | last 5 min: 9.3 fps (n=57 108 ms = 53.4 + 8.5 + 18) | heavy: 9.1 fps (n=55, 17 scenes, median 3691 draws; 110 ms = 55.6 + 8.5 + 19) | last minute: 8.0 fps (n=12 126 ms = 41.3 + 59.0 + 16) | settles 7.3 ms: title memory read 0.0, sync or present 3.2, lists in the air 0.0
+12-02 01:22:15 wave 322 (land-threads-12-fetch-6): waiting for a quiet machine (build processes 0, load 1)
+12-02 01:22:30 wave 322 (land-threads-12-fetch-6) start: env: VICTORY_LAND_THREADS=12 VICTORY_FETCH_BATCH_MS=6 | available 24 GB | rustc running: 0
+unit=victory-wave322 rc=0 active=active
+12-02 01:32:08 wave 322 (land-threads-12-fetch-6) end: 01:30:31 TIMEUP after 481 s | PROVAL (n=14 lines over 71 s): fps  8.25  frame  121.8 = prep  40.8 + GPU   57.6 + back  15.8 | rest   7.7 | draws  3807  dropped   80  making   0 | last 5 minutes, all    n= 57  fps  9.80  frame  102.5 = prep  43.0 + GPU   18.8 + back  15.8 | draws  3396  dropped  108  making   0 | 2060 VRAM MiB 4849-4992 | power 46 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-02 01:32:08 wave 322 (land-threads-12-fetch-6) 8 min: run 480 s, 89 lines, last at 478 s | last 5 min: 9.8 fps (n=57 102 ms = 43.0 + 18.8 + 16) | heavy: 9.3 fps (n=53, 14 scenes, median 3618 draws; 107 ms = 43.7 + 19.1 + 17) | last minute: 8.0 fps (n=11 125 ms = 39.6 + 61.7 + 17) | settles 17.7 ms: title memory read 0.0, sync or present 11.2, lists in the air 2.5
+12-02 01:32:09 wave 323 (submit-frames-2): waiting for a quiet machine (build processes 0, load 1)
+12-02 01:32:24 wave 323 (submit-frames-2) start: env: VICTORY_SUBMIT_FRAMES=2 | available 24 GB | rustc running: 0
+unit=victory-wave323 rc=0 active=active
+12-02 01:42:02 wave 323 (submit-frames-2) end: 01:40:24 TIMEUP after 480 s | PROVAL (n=6 lines over 59 s): fps  9.25  frame  108.6 = prep  41.5 + GPU   38.1 + back  15.5 | rest  13.5 | draws  3451  dropped  274  making   0 | last 5 minutes, all    n= 57  fps  9.90  frame  101.0 = prep  44.5 + GPU   15.0 + back  15.8 | draws  3100  dropped  150  making   0 | 2060 VRAM MiB 4918-4996 | power 47 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-02 01:42:02 wave 323 (submit-frames-2) 8 min: run 480 s, 89 lines, last at 476 s | last 5 min: 9.9 fps (n=56 101 ms = 43.9 + 15.3 + 16) | heavy: 9.8 fps (n=52, 10 scenes, median 3464 draws; 102 ms = 45.5 + 16.5 + 17) | last minute: 8.5 fps (n=4 118 ms = 40.4 + 56.0 + 16) | settles 14.6 ms: title memory read 0.0, sync or present 9.0, lists in the air 1.5
+12-02 01:42:02 queue done
+12-02 01:58:25 wave 335 (diag-gpu-stamps): waiting for a quiet machine (build processes 0, load 0)
+12-02 01:58:40 wave 335 (diag-gpu-stamps) start: env: VICTORY_GPU_STAMPS=1 | available 25 GB | rustc running: 0
+unit=victory-wave335 rc=0 active=active
+12-02 02:08:18 wave 335 (diag-gpu-stamps) end: 02:06:40 TIMEUP after 480 s | PROVAL (n=13 lines over 65 s): fps  8.10  frame  124.1 = prep  40.5 + GPU   57.2 + back  19.2 | rest   7.2 | draws  3808  dropped   99  making   0 | last 5 minutes, all    n= 57  fps  9.70  frame  103.6 = prep  42.7 + GPU   16.2 + back  18.2 | draws  3510  dropped  121  making   0 | 2060 VRAM MiB 4939-5019 | power 47 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-02 02:08:19 wave 335 (diag-gpu-stamps) 8 min: run 480 s, 89 lines, last at 477 s | last 5 min: 9.7 fps (n=57 104 ms = 42.7 + 16.2 + 18) | heavy: 9.1 fps (n=50, 18 scenes, median 3800 draws; 111 ms = 44.1 + 17.6 + 19) | last minute: 8.0 fps (n=11 125 ms = 40.3 + 58.1 + 19) | settles 14.9 ms: title memory read 0.0, sync or present 9.2, lists in the air 1.5
+12-02 02:08:19 wave 328 (diag-draw-parts): waiting for a quiet machine (build processes 0, load 2)
+12-02 02:08:34 wave 328 (diag-draw-parts) start: env: VICTORY_DRAW_PARTS=1 VICTORY_PACING=10 VICTORY_GPU_STAMPS=1 | available 25 GB | rustc running: 0
+unit=victory-wave328 rc=0 active=active
+12-02 02:18:12 wave 328 (diag-draw-parts) end: 02:16:34 TIMEUP after 480 s | PROVAL (n=37 lines over 388 s): fps  9.50  frame  105.3 = prep  42.5 + GPU   17.2 + back  17.1 | rest  28.5 | draws  3457  dropped  116  making   0 | last 5 minutes, all    n= 57  fps 10.00  frame   99.6 = prep  44.0 + GPU   13.4 + back  16.0 | draws  3090  dropped  120  making   0 | 2060 VRAM MiB 4901-4963 | power 45 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-02 02:18:12 wave 328 (diag-draw-parts) 8 min: run 480 s, 89 lines, last at 479 s | last 5 min: 10.0 fps (n=57 100 ms = 44.0 + 13.4 + 16) | heavy: 9.9 fps (n=58, 13 scenes, median 3127 draws; 101 ms = 48.1 + 12.9 + 16) | last minute: 8.9 fps (n=9 112 ms = 38.2 + 53.4 + 17) | settles 16.1 ms: title memory read 0.0, sync or present 10.8, lists in the air 1.3
+12-02 02:18:12 wave 336 (diag-perf): waiting for a quiet machine (build processes 0, load 1)
+12-02 02:18:28 wave 336 (diag-perf) start: env: <none> | available 25 GB | rustc running: 0
+unit=victory-wave336 rc=0 active=active
+12-02 02:28:06 wave 336 (diag-perf) end: 02:26:28 TIMEUP after 480 s | PROVAL (n=14 lines over 71 s): fps  8.05  frame  124.4 = prep  39.7 + GPU   61.1 + back  17.2 | rest   6.4 | draws  3853  dropped   85  making   0 | last 5 minutes, all    n= 57  fps  9.80  frame  101.8 = prep  43.5 + GPU   16.2 + back  16.6 | draws  3721  dropped  119  making   0 | 2060 VRAM MiB 4890-5010 | power 47 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-02 02:28:06 wave 336 (diag-perf) 8 min: run 480 s, 89 lines, last at 478 s | last 5 min: 9.8 fps (n=57 102 ms = 43.5 + 16.2 + 17) | heavy: 9.6 fps (n=54, 11 scenes, median 3738 draws; 104 ms = 43.9 + 16.2 + 17) | last minute: 8.0 fps (n=11 126 ms = 39.2 + 63.2 + 18) | settles 16.2 ms: title memory read 0.0, sync or present 10.0, lists in the air 2.6
+12-02 02:28:07 wave 334 (diag-skip-draws-stamps): waiting for a quiet machine (build processes 0, load 1)
+12-02 02:28:22 wave 334 (diag-skip-draws-stamps) start: env: VICTORY_SKIP_DRAWS=1 VICTORY_GPU_STAMPS=1 | available 25 GB | rustc running: 0
+unit=victory-wave334 rc=0 active=active
+12-02 02:38:00 wave 334 (diag-skip-draws-stamps) end: 02:36:22 TIMEUP after 480 s | PROVAL (): none |  | 2060 VRAM MiB 4925-5018 | power 43 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-02 02:38:00 wave 334 (diag-skip-draws-stamps) 8 min: run 480 s, 91 lines, last at 480 s | last 5 min: 13.1 fps (n=58 76 ms = 51.2 + 0.0 + 12) | heavy: 12.9 fps (n=56, 11 scenes, median 3044 draws; 78 ms = 52.8 + 0.0 + 13) | last minute: 12.0 fps (n=5 84 ms = 34.2 + 29.7 + 9) | settles 0.0 ms: title memory read 0.0, sync or present 0.0, lists in the air 0.0
+12-02 02:38:00 wave 337 (d3d12-background-off): waiting for a quiet machine (build processes 0, load 2)
+12-02 02:38:16 wave 337 (d3d12-background-off) start: env: VICTORY_D3D12_BACKGROUND=0 | available 24 GB | rustc running: 0
+unit=victory-wave337 rc=0 active=active
+12-02 02:47:54 wave 337 (d3d12-background-off) end: 02:46:16 TIMEUP after 480 s | PROVAL (n=14 lines over 70 s): fps  8.25  frame  121.2 = prep  39.6 + GPU   60.9 + back  17.6 | rest   3.1 | draws  3892  dropped  258  making   0 | last 5 minutes, all    n= 57  fps  9.90  frame  100.8 = prep  43.4 + GPU   16.3 + back  16.0 | draws  3438  dropped  131  making   0 | 2060 VRAM MiB 4900-5014 | power 46 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-02 02:47:54 wave 337 (d3d12-background-off) 8 min: run 480 s, 89 lines, last at 477 s | last 5 min: 9.9 fps (n=56 101 ms = 43.5 + 16.5 + 16) | heavy: 9.8 fps (n=56, 8 scenes, median 3476 draws; 102 ms = 44.0 + 16.5 + 17) | last minute: 8.0 fps (n=11 125 ms = 39.3 + 61.4 + 18) | settles 16.0 ms: title memory read 0.0, sync or present 10.4, lists in the air 2.0
+12-02 02:47:55 wave 325 (async-submit): waiting for a quiet machine (build processes 0, load 1)
+12-02 02:48:10 wave 325 (async-submit) start: env: VICTORY_ASYNC_SUBMIT=1 | available 24 GB | rustc running: 0
+unit=victory-wave325 rc=0 active=active
+12-02 02:56:59 wave 325 (async-submit) end: 02:55:22 HANG: no frame for 127 s (last 4050 draws/frame) | PROVAL (n=18 lines over 227 s): fps  9.60  frame  104.3 = prep  49.8 + GPU   14.1 + back  19.7 | rest  20.8 | draws  4056  dropped  130  making   0 | last 5 minutes, all    n= 44  fps 11.35  frame   88.1 = prep  47.9 + GPU    6.5 + back  15.8 | draws  2628  dropped  146  making   0 | 2060 VRAM MiB 4797-4849 | power 34 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-02 02:57:00 wave 325 (async-submit) 8 min: run 480 s, 57 lines, last at 305 s | last 5 min: 10.2 fps (n=24 98 ms = 48.7 + 12.7 + 17) | heavy: 10.2 fps (n=25, 8 scenes, median 3535 draws; 98 ms = 49.9 + 11.9 + 20) | last minute: none | settles 11.9 ms: title memory read 0.0, sync or present 6.3, lists in the air 0.2
+12-02 02:57:00 wave 326 (thin): waiting for a quiet machine (build processes 0, load 0)
+12-02 02:57:15 wave 326 (thin) start: env: VICTORY_THIN=1 | available 24 GB | rustc running: 0
+unit=victory-wave326 rc=0 active=active
+12-02 03:06:53 wave 326 (thin) end: 03:05:15 TIMEUP after 480 s | PROVAL (n=14 lines over 70 s): fps  8.35  frame  119.9 = prep  43.3 + GPU   54.2 + back  13.7 | rest   8.7 | draws  3824  dropped   82  making   0 | last 5 minutes, all    n= 17  fps 16.20  frame   61.7 = prep  44.7 + GPU    5.7 + back  14.6 | draws  1440  dropped  160  making   0 | 2060 VRAM MiB 5087-5261 | power 46 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-02 03:06:53 wave 326 (thin) 8 min: run 480 s, 89 lines, last at 479 s | last 5 min: 9.5 fps (n=57 105 ms = 47.5 + 26.9 + 17) | heavy: 9.2 fps (n=52, 13 scenes, median 3824 draws; 108 ms = 47.5 + 29.1 + 17) | last minute: 8.3 fps (n=12 121 ms = 43.3 + 55.8 + 13) | settles 23.9 ms: title memory read 0.2, sync or present 15.3, lists in the air 5.8
+12-02 03:06:53 wave 331 (dstorage-priority-below): waiting for a quiet machine (build processes 0, load 2)
+12-02 03:07:09 wave 331 (dstorage-priority-below) start: env: VICTORY_DSTORAGE_PRIORITY=below | available 24 GB | rustc running: 0
+unit=victory-wave331 rc=0 active=active
+12-02 03:16:08 wave 331 (dstorage-priority-below) end: 03:14:31 HANG: no frame for 124 s (last 4171 draws/frame) | PROVAL (n=17 lines over 227 s): fps  9.80  frame  101.5 = prep  53.3 + GPU   14.0 + back  20.9 | rest  13.3 | draws  3721  dropped  132  making   0 | last 5 minutes, all    n= 47  fps 10.60  frame   94.5 = prep  51.9 + GPU    4.9 + back  17.1 | draws  2702  dropped  148  making   0 | 2060 VRAM MiB 4911-4921 | power 38 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-02 03:16:09 wave 331 (dstorage-priority-below) 8 min: run 480 s, 59 lines, last at 318 s | last 5 min: 9.9 fps (n=26 101 ms = 52.0 + 11.4 + 20) | heavy: 9.9 fps (n=31, 9 scenes, median 3076 draws; 101 ms = 56.6 + 5.4 + 21) | last minute: none | settles 10.8 ms: title memory read 0.0, sync or present 6.4, lists in the air 0.5
+12-02 03:16:09 wave 329 (affgov): waiting for a quiet machine (build processes 0, load 0)
+12-02 03:16:24 wave 329 (affgov) start: env: <none> | available 24 GB | rustc running: 0
+unit=victory-wave329 rc=0 active=active
+12-02 03:26:02 wave 329 (affgov) end: 03:24:24 TIMEUP after 480 s | PROVAL (n=14 lines over 70 s): fps  7.95  frame  125.2 = prep  40.9 + GPU   60.6 + back  14.2 | rest   9.5 | draws  4096  dropped  207  making   0 | last 5 minutes, all    n= 57  fps  9.40  frame  106.1 = prep  45.4 + GPU   13.9 + back  16.8 | draws  3772  dropped  139  making   0 | 2060 VRAM MiB 4819-4930 | power 46 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-02 03:26:02 wave 329 (affgov) 8 min: run 480 s, 89 lines, last at 479 s | last 5 min: 9.4 fps (n=57 106 ms = 45.4 + 13.9 + 17) | heavy: 9.1 fps (n=52, 12 scenes, median 3870 draws; 111 ms = 46.5 + 14.6 + 18) | last minute: 7.9 fps (n=11 126 ms = 40.6 + 62.4 + 12) | settles 13.9 ms: title memory read 0.0, sync or present 8.9, lists in the air 1.7
+12-02 03:26:03 wave 330 (sysprops): waiting for a quiet machine (build processes 0, load 2)
+12-02 03:26:18 wave 330 (sysprops) start: env: <none> | available 24 GB | rustc running: 0
+unit=victory-wave330 rc=0 active=active
+12-02 03:35:56 wave 330 (sysprops) end: 03:34:19 TIMEUP after 481 s | PROVAL (n=14 lines over 70 s): fps  8.25  frame  121.6 = prep  43.7 + GPU   55.7 + back  18.8 | rest   3.5 | draws  3922  dropped  254  making   0 | last 5 minutes, all    n= 57  fps  9.70  frame  103.4 = prep  45.1 + GPU   17.2 + back  18.3 | draws  3823  dropped  148  making   0 | 2060 VRAM MiB 4903-5005 | power 46 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-02 03:35:56 wave 330 (sysprops) 8 min: run 480 s, 89 lines, last at 478 s | last 5 min: 9.7 fps (n=57 103 ms = 45.1 + 17.2 + 18) | heavy: 9.1 fps (n=54, 12 scenes, median 3844 draws; 110 ms = 46.5 + 17.5 + 19) | last minute: 8.2 fps (n=11 122 ms = 42.7 + 57.1 + 19) | settles 15.9 ms: title memory read 0.0, sync or present 9.4, lists in the air 2.2
+12-02 03:35:57 wave 327 (code-table-srv): waiting for a quiet machine (build processes 0, load 2)
+12-02 03:36:12 wave 327 (code-table-srv) start: env: VICTORY_CODE_TABLE_SRV=1 | available 24 GB | rustc running: 0
+unit=victory-wave327 rc=0 active=active
+12-02 03:40:57 wave 327 (code-table-srv) end: 03:39:20 HANG: no frame for 120 s (last 10 draws/frame) | PROVAL (): none |  | 2060 VRAM MiB 3178-3236 | power 10 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-02 03:40:57 wave 327 (code-table-srv) 8 min: run 480 s, 12 lines, last at 68 s | last 5 min: none | heavy: none | last minute: none | settles - ms: title memory read -, sync or present -, lists in the air -
+12-02 03:40:58 wave 332 (watch-chunk-1): waiting for a quiet machine (build processes 0, load 1)
+12-02 03:41:13 wave 332 (watch-chunk-1) start: env: VICTORY_WATCH_CHUNK_MB=1 | available 24 GB | rustc running: 0
+unit=victory-wave332 rc=0 active=active
+12-02 03:50:50 wave 332 (watch-chunk-1) end: 03:49:13 TIMEUP after 480 s | PROVAL (n=10 lines over 68 s): fps  9.25  frame  109.0 = prep  48.5 + GPU   25.3 + back  13.9 | rest  21.2 | draws  3818  dropped  265  making   0 | last 5 minutes, all    n= 57  fps 10.20  frame   97.6 = prep  48.9 + GPU   10.5 + back  16.2 | draws  3071  dropped  149  making   0 | 2060 VRAM MiB 4911-5289 | power 46 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-02 03:50:50 wave 332 (watch-chunk-1) 8 min: run 480 s, 89 lines, last at 475 s | last 5 min: 10.3 fps (n=56 97 ms = 48.8 + 10.8 + 16) | heavy: 10.1 fps (n=57, 13 scenes, median 3176 draws; 99 ms = 52.0 + 10.5 + 17) | last minute: 7.7 fps (n=3 130 ms = 41.9 + 68.0 + 14) | settles 11.3 ms: title memory read 0.0, sync or present 7.0, lists in the air 0.6
+12-02 03:50:51 wave 333 (map-threads-4): waiting for a quiet machine (build processes 0, load 1)
+12-02 03:51:06 wave 333 (map-threads-4) start: env: VICTORY_MAP_THREADS=4 | available 24 GB | rustc running: 0
+unit=victory-wave333 rc=0 active=active
+12-02 04:00:43 wave 333 (map-threads-4) end: 03:59:06 TIMEUP after 480 s | PROVAL (n=15 lines over 75 s): fps  8.20  frame  122.6 = prep  36.4 + GPU   64.8 + back  17.6 | rest   3.8 | draws  3920  dropped  275  making   0 | last 5 minutes, all    n= 57  fps  9.50  frame  105.6 = prep  43.0 + GPU   19.4 + back  16.3 | draws  3566  dropped  146  making   0 | 2060 VRAM MiB 4924-5058 | power 46 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-02 04:00:44 wave 333 (map-threads-4) 8 min: run 480 s, 89 lines, last at 479 s | last 5 min: 9.5 fps (n=57 106 ms = 43.0 + 19.4 + 16) | heavy: 9.5 fps (n=58, 13 scenes, median 3618 draws; 106 ms = 45.1 + 19.4 + 17) | last minute: 8.1 fps (n=12 124 ms = 36.3 + 65.0 + 18) | settles 18.8 ms: title memory read 0.0, sync or present 11.9, lists in the air 4.5
+12-02 04:00:44 queue done
+12-02 04:06:09 wave 340 (vert-same): waiting for a quiet machine (build processes 0, load 0)
+12-02 04:06:24 wave 340 (vert-same) start: env: VICTORY_VERT_SAME=1 | available 24 GB | rustc running: 0
+unit=victory-wave340 rc=0 active=active
+12-02 04:13:22 wave 340 (vert-same) end: 04:11:44 HANG: no frame for 124 s (last 7403 draws/frame) | PROVAL (n=5 lines over 122 s): fps  5.20  frame  192.7 = prep 122.6 + GPU    1.1 + back  23.5 | rest  45.5 | draws  5035  dropped  498  making   0 | last 5 minutes, all    n= 24  fps 12.10  frame   82.8 = prep  50.8 + GPU    3.0 + back  13.5 | draws  1503  dropped  189  making   0 | 2060 VRAM MiB 4741-4741 | power 34 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-02 04:13:22 wave 340 (vert-same) 8 min: run 480 s, 36 lines, last at 196 s | last 5 min: 5.2 fps (n=3 193 ms = 122.6 + 0.0 + 12) | heavy: 8.9 fps (n=10, 5 scenes, median 3528 draws; 112 ms = 78.0 + 3.0 + 21) | last minute: none | settles 0.0 ms: title memory read 0.0, sync or present 0.0, lists in the air 0.0
+12-02 04:13:22 wave 341 (vert-set): waiting for a quiet machine (build processes 0, load 1)
+12-02 04:13:37 wave 341 (vert-set) start: env: VICTORY_VERT_SET=1 | available 24 GB | rustc running: 0
+unit=victory-wave341 rc=0 active=active
+12-02 04:23:15 wave 341 (vert-set) end: 04:21:37 TIMEUP after 480 s | PROVAL (n=13 lines over 65 s): fps  8.10  frame  123.2 = prep  42.4 + GPU   52.1 + back  17.3 | rest  11.4 | draws  4011  dropped  223  making   0 | last 5 minutes, all    n= 57  fps  9.60  frame  104.3 = prep  45.2 + GPU   16.3 + back  17.5 | draws  3598  dropped  121  making   0 | 2060 VRAM MiB 4819-4947 | power 46 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-02 04:23:15 wave 341 (vert-set) 8 min: run 480 s, 89 lines, last at 479 s | last 5 min: 9.6 fps (n=57 104 ms = 45.2 + 16.3 + 18) | heavy: 8.9 fps (n=53, 16 scenes, median 3826 draws; 112 ms = 45.7 + 17.7 + 18) | last minute: 7.8 fps (n=11 128 ms = 41.0 + 53.7 + 17) | settles 14.2 ms: title memory read 0.0, sync or present 9.1, lists in the air 1.2
+12-02 04:23:15 wave 342 (table-cbv-srv): waiting for a quiet machine (build processes 0, load 1)
+12-02 04:23:31 wave 342 (table-cbv-srv) start: env: VICTORY_TABLE_CBV_SRV=1 | available 24 GB | rustc running: 0
+unit=victory-wave342 rc=0 active=active
+12-02 04:33:09 wave 342 (table-cbv-srv) end: 04:31:31 TIMEUP after 480 s | PROVAL (n=4 lines over 48 s): fps  9.55  frame  106.5 = prep  43.3 + GPU   30.9 + back  15.2 | rest  17.1 | draws  3950  dropped  108  making   0 | last 5 minutes, all    n= 55  fps  9.40  frame  106.8 = prep  48.8 + GPU   10.1 + back  15.9 | draws  2851  dropped  109  making   0 | 2060 VRAM MiB 4295-4534 | power 45 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-02 04:33:09 wave 342 (table-cbv-srv) 8 min: run 480 s, 83 lines, last at 477 s | last 5 min: 9.4 fps (n=56 106 ms = 48.6 + 9.9 + 16) | heavy: 8.9 fps (n=45, 11 scenes, median 3182 draws; 113 ms = 48.8 + 11.4 + 17) | last minute: 9.6 fps (n=4 106 ms = 43.3 + 30.9 + 15) | settles 10.7 ms: title memory read 0.0, sync or present 6.3, lists in the air 0.6
+12-02 04:33:09 wave 343 (vkd3d-force-host-cached): waiting for a quiet machine (build processes 0, load 2)
+12-02 04:33:25 wave 343 (vkd3d-force-host-cached) start: env: VKD3D_CONFIG=force_host_cached | available 24 GB | rustc running: 0
+unit=victory-wave343 rc=0 active=active
+12-02 04:43:02 wave 343 (vkd3d-force-host-cached) end: 04:41:24 TIMEUP after 480 s | PROVAL (n=13 lines over 64 s): fps  7.80  frame  127.4 = prep  37.8 + GPU   67.2 + back  12.0 | rest  10.4 | draws  3840  dropped   96  making   0 | last 5 minutes, all    n= 57  fps  9.40  frame  106.8 = prep  44.1 + GPU   16.6 + back  15.0 | draws  3663  dropped  109  making   0 | 2060 VRAM MiB 4870-4974 | power 45 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-02 04:43:02 wave 343 (vkd3d-force-host-cached) 8 min: run 480 s, 89 lines, last at 477 s | last 5 min: 9.6 fps (n=56 105 ms = 43.8 + 17.0 + 15) | heavy: 9.2 fps (n=58, 14 scenes, median 3540 draws; 109 ms = 45.5 + 16.4 + 16) | last minute: 7.8 fps (n=11 128 ms = 36.4 + 67.5 + 11) | settles 18.5 ms: title memory read 0.0, sync or present 13.2, lists in the air 3.7
+12-02 04:43:02 wave 344 (vkd3d-no-staggered): waiting for a quiet machine (build processes 0, load 1)
+12-02 04:43:18 wave 344 (vkd3d-no-staggered) start: env: VKD3D_CONFIG=no_staggered_submit | available 24 GB | rustc running: 0
+unit=victory-wave344 rc=0 active=active
+12-02 04:51:57 wave 344 (vkd3d-no-staggered) end: 04:50:20 HANG: no frame for 125 s (last 3327 draws/frame) | PROVAL (n=16 lines over 221 s): fps  9.85  frame  101.7 = prep  53.8 + GPU    6.1 + back  17.1 | rest  24.7 | draws  4417  dropped  190  making   0 | last 5 minutes, all    n= 43  fps 11.20  frame   89.4 = prep  47.7 + GPU    4.5 + back  14.8 | draws  2563  dropped  157  making   0 | 2060 VRAM MiB 4883-4883 | power 34 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-02 04:51:57 wave 344 (vkd3d-no-staggered) 8 min: run 480 s, 55 lines, last at 297 s | last 5 min: 10.2 fps (n=23 98 ms = 49.6 + 11.6 + 15) | heavy: 10.1 fps (n=24, 7 scenes, median 3274 draws; 99 ms = 52.3 + 6.1 + 16) | last minute: none | settles 12.8 ms: title memory read 0.0, sync or present 8.5, lists in the air 1.3
+12-02 04:51:58 wave 345 (vkd3d-no-desc-heap): waiting for a quiet machine (build processes 0, load 0)
+12-02 04:52:13 wave 345 (vkd3d-no-desc-heap) start: env: VKD3D_CONFIG=no_descriptor_heap | available 24 GB | rustc running: 0
+unit=victory-wave345 rc=0 active=active
+12-02 05:01:50 wave 345 (vkd3d-no-desc-heap) end: 05:00:13 TIMEUP after 480 s | PROVAL (n=13 lines over 66 s): fps  8.20  frame  121.2 = prep  41.9 + GPU   55.2 + back  18.2 | rest   5.9 | draws  3832  dropped   84  making   0 | last 5 minutes, all    n= 57  fps  9.20  frame  108.1 = prep  44.5 + GPU   16.1 + back  16.6 | draws  3430  dropped  107  making   0 | 2060 VRAM MiB 4865-4983 | power 46 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-02 05:01:51 wave 345 (vkd3d-no-desc-heap) 8 min: run 480 s, 88 lines, last at 475 s | last 5 min: 9.3 fps (n=56 107 ms = 44.1 + 16.1 + 17) | heavy: 9.2 fps (n=55, 15 scenes, median 3764 draws; 109 ms = 46.2 + 16.1 + 18) | last minute: 8.2 fps (n=11 123 ms = 41.1 + 55.4 + 18) | settles 15.6 ms: title memory read 0.0, sync or present 9.9, lists in the air 1.6
+12-02 05:01:51 wave 346 (vkd3d-no-gpu-upload-heap): waiting for a quiet machine (build processes 0, load 2)
+12-02 05:02:06 wave 346 (vkd3d-no-gpu-upload-heap) start: env: VKD3D_CONFIG=no_gpu_upload_heap | available 24 GB | rustc running: 0
+unit=victory-wave346 rc=0 active=active
+12-02 05:11:44 wave 346 (vkd3d-no-gpu-upload-heap) end: 05:10:06 TIMEUP after 480 s | PROVAL (n=14 lines over 69 s): fps  7.80  frame  128.2 = prep  41.0 + GPU   62.1 + back  15.4 | rest   9.7 | draws  3911  dropped  254  making   0 | last 5 minutes, all    n= 57  fps 10.20  frame   97.6 = prep  42.5 + GPU   16.9 + back  14.8 | draws  3347  dropped  141  making   0 | 2060 VRAM MiB 4895-5323 | power 47 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-02 05:11:44 wave 346 (vkd3d-no-gpu-upload-heap) 8 min: run 480 s, 89 lines, last at 475 s | last 5 min: 10.1 fps (n=56 98 ms = 42.8 + 17.5 + 15) | heavy: 10.0 fps (n=59, 15 scenes, median 3483 draws; 100 ms = 44.3 + 15.1 + 16) | last minute: 7.8 fps (n=11 129 ms = 39.9 + 64.9 + 16) | settles 16.9 ms: title memory read 0.0, sync or present 12.0, lists in the air 3.0
+12-02 05:11:44 wave 347 (diag-inplace-census): waiting for a quiet machine (build processes 0, load 1)
+12-02 05:12:00 wave 347 (diag-inplace-census) start: env: VICTORY_PORT_CBV=1 VICTORY_INPLACE=1 VICTORY_INPLACE_PROBE=1 | available 24 GB | rustc running: 0
+unit=victory-wave347 rc=0 active=active
+12-02 05:21:38 wave 347 (diag-inplace-census) end: 05:20:00 TIMEUP after 480 s | PROVAL (n=13 lines over 65 s): fps  7.90  frame  126.5 = prep  31.2 + GPU   85.6 + back  12.3 | rest  -2.6 | draws  4035  dropped  284  making   0 | last 5 minutes, all    n= 57  fps  9.80  frame  102.1 = prep  40.3 + GPU   33.5 + back  14.1 | draws  3577  dropped  133  making   0 | 2060 VRAM MiB 4490-4644 | power 45 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-02 05:21:38 wave 347 (diag-inplace-census) 8 min: run 480 s, 86 lines, last at 479 s | last 5 min: 9.8 fps (n=57 102 ms = 40.3 + 33.5 + 14) | heavy: 9.4 fps (n=52, 9 scenes, median 3774 draws; 106 ms = 40.5 + 35.0 + 14) | last minute: 7.9 fps (n=12 127 ms = 30.9 + 86.1 + 12) | settles 32.9 ms: title memory read 0.0, sync or present 29.8, lists in the air 0.0
+12-02 05:21:38 queue done
+12-02 05:34:52 wave 348 (diag-stamps-kinds): waiting for a quiet machine (build processes 0, load 2)
+12-02 05:35:07 wave 348 (diag-stamps-kinds) start: env: VICTORY_GPU_STAMPS=1 | available 24 GB | rustc running: 0
+unit=victory-wave348 rc=0 active=active
+12-02 05:44:45 wave 348 (diag-stamps-kinds) end: 05:43:07 TIMEUP after 480 s | PROVAL (n=12 lines over 64 s): fps  8.50  frame  117.4 = prep  40.3 + GPU   54.5 + back  11.6 | rest  11.1 | draws  3340  dropped  100  making   0 | last 5 minutes, all    n= 57  fps  9.90  frame  100.9 = prep  44.7 + GPU   11.8 + back  16.0 | draws  3322  dropped  118  making   0 | 2060 VRAM MiB 4811-4930 | power 46 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-02 05:44:45 wave 348 (diag-stamps-kinds) 8 min: run 480 s, 89 lines, last at 477 s | last 5 min: 9.8 fps (n=56 102 ms = 44.7 + 12.0 + 16) | heavy: 9.6 fps (n=59, 13 scenes, median 3321 draws; 104 ms = 49.0 + 11.0 + 17) | last minute: 8.5 fps (n=10 118 ms = 39.9 + 55.8 + 11) | settles 16.1 ms: title memory read 0.0, sync or present 11.4, lists in the air 2.9
+12-02 05:44:45 queue done
+12-02 06:00:22 wave 349 (diag-stamps-mid): waiting for a quiet machine (build processes 0, load 2)
+12-02 06:00:37 wave 349 (diag-stamps-mid) start: env: VICTORY_GPU_STAMPS=1 | available 24 GB | rustc running: 0
+unit=victory-wave349 rc=0 active=active
+12-02 06:10:15 wave 349 (diag-stamps-mid) end: 06:08:38 TIMEUP after 481 s | PROVAL (n=13 lines over 64 s): fps  8.10  frame  124.1 = prep  43.0 + GPU   47.2 + back  16.7 | rest  17.2 | draws  3981  dropped  269  making   0 | last 5 minutes, all    n= 57  fps  9.50  frame  105.5 = prep  45.2 + GPU   16.3 + back  16.1 | draws  3774  dropped  125  making   0 | 2060 VRAM MiB 4724-4878 | power 45 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-02 06:10:16 wave 349 (diag-stamps-mid) 8 min: run 480 s, 89 lines, last at 477 s | last 5 min: 9.5 fps (n=57 106 ms = 45.2 + 16.3 + 16) | heavy: 9.1 fps (n=53, 12 scenes, median 3942 draws; 110 ms = 47.0 + 16.4 + 17) | last minute: 8.0 fps (n=11 125 ms = 42.9 + 52.3 + 16) | settles 15.3 ms: title memory read 0.0, sync or present 9.5, lists in the air 1.8
+12-02 06:10:16 queue done
+12-02 06:39:21 wave 350 (mesh-launch-0-cold): waiting for a quiet machine (build processes 0, load 0)
+12-02 06:39:36 wave 350 (mesh-launch-0-cold) start: env: VICTORY_MESH_LAUNCH=0 VICTORY_PIPELINE_HANDOFF=1 | available 24 GB | rustc running: 0
+unit=victory-wave350 rc=0 active=active
+12-02 06:49:07 wave 350 (mesh-launch-0-cold) end: 06:47:29 HANG: no frame for 129 s (last 2640 draws/frame) | PROVAL (n=14 lines over 142 s): fps  6.55  frame  152.9 = prep  45.5 + GPU   56.5 + back  16.9 | rest  34.1 | draws  3782  dropped  134  making  39 | last 5 minutes, all    n= 43  fps  8.20  frame  122.6 = prep  46.5 + GPU   10.4 + back  15.4 | draws  2120  dropped  125  making 125 | 2060 VRAM MiB 4514-4609 | power 38 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-02 06:49:07 wave 350 (mesh-launch-0-cold) 8 min: run 1500 s, 58 lines, last at 344 s | last 5 min: none | heavy: 7.2 fps (n=24, 9 scenes, median 3204 draws; 140 ms = 46.0 + 43.3 + 16) | last minute: none | settles - ms: title memory read -, sync or present -, lists in the air -
+12-02 06:49:07 wave 351 (mesh-launch-0-warm): waiting for a quiet machine (build processes 0, load 0)
+12-02 06:49:22 wave 351 (mesh-launch-0-warm) start: env: VICTORY_MESH_LAUNCH=0 VICTORY_GPU_STAMPS=1 | available 24 GB | rustc running: 0
+unit=victory-wave351 rc=0 active=active
+12-02 06:59:00 wave 351 (mesh-launch-0-warm) end: 06:57:22 TIMEUP after 480 s | PROVAL (n=10 lines over 50 s): fps  5.90  frame  169.5 = prep  35.5 + GPU  102.2 + back  11.6 | rest  20.2 | draws  4082  dropped  281  making   0 | last 5 minutes, all    n= 56  fps  6.95  frame  144.2 = prep  38.8 + GPU   53.2 + back  13.6 | draws  3516  dropped  122  making   0 | 2060 VRAM MiB 5011-5282 | power 43 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-02 06:59:00 wave 351 (mesh-launch-0-warm) 8 min: run 480 s, 88 lines, last at 477 s | last 5 min: 6.9 fps (n=55 145 ms = 38.7 + 56.2 + 14) | heavy: 6.7 fps (n=54, 14 scenes, median 3575 draws; 150 ms = 39.5 + 56.7 + 14) | last minute: 5.9 fps (n=10 170 ms = 35.5 + 102.2 + 12) | settles 59.7 ms: title memory read 4.0, sync or present 39.5, lists in the air 8.2
+12-02 06:59:00 queue done
+12-02 10:32:46 wave 352 (frame-record): waiting for a quiet machine (build processes 2, load 3)
+12-02 10:33:32 wave 352 (frame-record) start: env: VICTORY_RECORD='Z:\home\reobscura\victory-build\cap-frame-0212' VICTORY_RECORD_FRAMES=1 | available 23 GB | rustc running: 0
+unit=victory-wave352 rc=0 active=active
+12-02 10:38:20 wave 352 (frame-record) end: ended by hand | PROVAL (): none |  | 2060 VRAM MiB  | power  W | crash lines 4 | Xid(45 min) 4 | rustc seen: 0
+12-02 10:38:20 wave 352 (frame-record) 8 min: no frame-stat lines
+12-02 10:38:20 an Xid is in the kernel log: the queue stops here
+12-02 10:38:20 queue done
+12-02 13:01:04 wave 355 (stack-control): waiting for a quiet machine (build processes 2, load 3)
+12-02 13:02:35 wave 355 (stack-control) start: env: <none> | available 22 GB | rustc running: 0
+unit=victory-wave355 rc=0 active=active
+12-02 13:12:13 wave 355 (stack-control) end: 13:10:35 TIMEUP after 480 s | PROVAL (n=12 lines over 58 s): fps  7.90  frame  127.3 = prep  41.0 + GPU   57.0 + back  14.4 | rest  14.8 | draws  3842  dropped  122  making   0 | last 5 minutes, all    n= 57  fps  9.70  frame  103.6 = prep  48.4 + GPU   11.5 + back  15.6 | draws  3391  dropped  122  making   0 | 2060 VRAM MiB 4712-4869 | power 46 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-02 13:12:13 wave 355 (stack-control) 8 min: run 480 s, 89 lines, last at 479 s | last 5 min: 9.7 fps (n=57 104 ms = 48.4 + 11.5 + 16) | heavy: 9.6 fps (n=54, 12 scenes, median 3542 draws; 105 ms = 48.5 + 11.3 + 16) | last minute: 7.9 fps (n=12 127 ms = 41.0 + 57.0 + 14) | settles 11.8 ms: title memory read 0.0, sync or present 7.0, lists in the air 0.3
+12-02 13:12:13 wave 356 (stack-cache2): waiting for a quiet machine (build processes 7, load 5)
+12-02 13:16:49 wave 356 (stack-cache2) start: env: VICTORY_CACHE_EVERY=2 | available 21 GB | rustc running: 0
+unit=victory-wave356 rc=0 active=active
+12-02 13:26:27 wave 356 (stack-cache2) end: 13:24:49 TIMEUP after 480 s | PROVAL (n=13 lines over 63 s): fps  9.00  frame  111.5 = prep  53.0 + GPU   19.5 + back  16.8 | rest  22.2 | draws  3896  dropped   90  making   0 | last 5 minutes, all    n= 57  fps  9.50  frame  105.6 = prep  62.0 + GPU    4.6 + back  18.9 | draws  3497  dropped  106  making   0 | 2060 VRAM MiB 4657-4829 | power 46 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-02 13:26:27 wave 356 (stack-cache2) 8 min: run 480 s, 89 lines, last at 478 s | last 5 min: 9.5 fps (n=57 106 ms = 62.0 + 4.6 + 19) | heavy: 9.4 fps (n=55, 18 scenes, median 3719 draws; 107 ms = 64.4 + 5.7 + 20) | last minute: 8.8 fps (n=12 113 ms = 53.5 + 19.9 + 17) | settles 2.8 ms: title memory read 0.0, sync or present 0.8, lists in the air 0.0
+12-02 13:26:27 queue.stop found before wave 357: the queue ends
+12-02 13:26:27 queue done
+12-02 13:47:54 wave 361 (stack3-control): waiting for a quiet machine (build processes 0, load 2)
+12-02 13:48:10 wave 361 (stack3-control) start: env: <none> | available 23 GB | rustc running: 0
+unit=victory-wave361 rc=0 active=active
+12-02 13:57:48 wave 361 (stack3-control) end: 13:56:10 TIMEUP after 480 s | PROVAL (n=13 lines over 65 s): fps  8.20  frame  122.4 = prep  39.2 + GPU   63.2 + back  14.1 | rest   5.9 | draws  3924  dropped  280  making   0 | last 5 minutes, all    n= 57  fps  9.80  frame  101.9 = prep  44.5 + GPU   16.9 + back  15.9 | draws  3682  dropped  138  making   0 | 2060 VRAM MiB 4893-5007 | power 47 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-02 13:57:49 wave 361 (stack3-control) 8 min: run 480 s, 89 lines, last at 476 s | last 5 min: 9.9 fps (n=56 101 ms = 44.4 + 17.0 + 16) | heavy: 9.1 fps (n=52, 12 scenes, median 3800 draws; 110 ms = 46.5 + 17.2 + 17) | last minute: 7.8 fps (n=11 128 ms = 38.7 + 63.5 + 12) | settles 16.2 ms: title memory read 0.0, sync or present 9.8, lists in the air 1.8
+12-02 13:57:49 wave 362 (stack3-heap-parts): waiting for a quiet machine (build processes 0, load 2)
+12-02 13:58:04 wave 362 (stack3-heap-parts) start: env: VICTORY_HEAP_PARTS=1 | available 23 GB | rustc running: 0
+unit=victory-wave362 rc=0 active=active
+12-02 14:07:42 wave 362 (stack3-heap-parts) end: 14:06:04 TIMEUP after 480 s | PROVAL (n=18 lines over 96 s): fps  8.50  frame  117.7 = prep  39.0 + GPU   54.2 + back  16.0 | rest   8.5 | draws  3626  dropped   96  making   0 | last 5 minutes, all    n= 57  fps  9.40  frame  106.3 = prep  45.4 + GPU   15.3 + back  16.1 | draws  3553  dropped  110  making   0 | 2060 VRAM MiB 4847-4982 | power 46 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-02 14:07:42 wave 362 (stack3-heap-parts) 8 min: run 480 s, 89 lines, last at 475 s | last 5 min: 9.4 fps (n=56 107 ms = 45.3 + 15.6 + 16) | heavy: 9.2 fps (n=58, 12 scenes, median 3519 draws; 108 ms = 47.5 + 15.1 + 17) | last minute: 8.5 fps (n=11 118 ms = 38.1 + 56.8 + 19) | settles 16.1 ms: title memory read 0.0, sync or present 10.9, lists in the air 2.5
+12-02 14:07:43 wave 363 (stack3-ask-one): waiting for a quiet machine (build processes 0, load 2)
+12-02 14:07:58 wave 363 (stack3-ask-one) start: env: VICTORY_ASK_SPREAD=0 | available 23 GB | rustc running: 0
+unit=victory-wave363 rc=0 active=active
+12-02 14:17:35 wave 363 (stack3-ask-one) end: 14:15:58 TIMEUP after 480 s | PROVAL (n=15 lines over 75 s): fps  8.20  frame  122.1 = prep  41.0 + GPU   56.1 + back  18.0 | rest   7.0 | draws  4053  dropped  230  making   0 | last 5 minutes, all    n= 57  fps  9.90  frame  101.5 = prep  44.3 + GPU   16.3 + back  16.5 | draws  3539  dropped  157  making   0 | 2060 VRAM MiB 4891-5005 | power 47 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-02 14:17:36 wave 363 (stack3-ask-one) 8 min: run 480 s, 89 lines, last at 479 s | last 5 min: 9.9 fps (n=57 102 ms = 44.3 + 16.3 + 16) | heavy: 9.6 fps (n=58, 11 scenes, median 3626 draws; 105 ms = 45.3 + 16.0 + 17) | last minute: 8.0 fps (n=12 125 ms = 40.2 + 59.0 + 18) | settles 16.4 ms: title memory read 0.0, sync or present 10.2, lists in the air 2.4
+12-02 14:17:36 wave 364 (stack3-land-pages): waiting for a quiet machine (build processes 0, load 1)
+12-02 14:17:51 wave 364 (stack3-land-pages) start: env: VICTORY_LAND_PAGES=1 | available 23 GB | rustc running: 0
+unit=victory-wave364 rc=0 active=active
+12-02 14:27:29 wave 364 (stack3-land-pages) end: 14:25:51 TIMEUP after 480 s | PROVAL (n=14 lines over 70 s): fps  8.25  frame  121.7 = prep  38.2 + GPU   58.9 + back  14.8 | rest   9.9 | draws  3768  dropped  102  making   0 | last 5 minutes, all    n= 57  fps  9.80  frame  102.5 = prep  46.0 + GPU   14.2 + back  18.0 | draws  3601  dropped  120  making   0 | 2060 VRAM MiB 4875-4998 | power 47 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-02 14:27:29 wave 364 (stack3-land-pages) 8 min: run 480 s, 89 lines, last at 480 s | last 5 min: 9.8 fps (n=57 102 ms = 46.0 + 14.2 + 18) | heavy: 9.6 fps (n=57, 13 scenes, median 3693 draws; 104 ms = 46.6 + 14.2 + 18) | last minute: 8.1 fps (n=12 123 ms = 37.4 + 59.2 + 15) | settles 15.0 ms: title memory read 0.0, sync or present 9.2, lists in the air 2.0
+12-02 14:27:30 wave 365 (stack3-declared): waiting for a quiet machine (build processes 0, load 2)
+12-02 14:27:45 wave 365 (stack3-declared) start: env: VICTORY_DECLARED_EXACT=1 | available 23 GB | rustc running: 0
+unit=victory-wave365 rc=0 active=active
+12-02 14:37:22 wave 365 (stack3-declared) end: 14:35:45 TIMEUP after 480 s | PROVAL (n=3 lines over 10 s): fps 11.20  frame   89.2 = prep  39.4 + GPU   21.7 + back  11.7 | rest  16.4 | draws  3725  dropped  101  making   0 | last 5 minutes, all    n= 57  fps  9.30  frame  107.5 = prep  44.5 + GPU   16.8 + back  14.3 | draws  3125  dropped  123  making   0 | 2060 VRAM MiB 4884-4988 | power 48 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-02 14:37:22 wave 365 (stack3-declared) 8 min: run 480 s, 89 lines, last at 477 s | last 5 min: 9.3 fps (n=57 108 ms = 44.5 + 16.8 + 14) | heavy: 9.1 fps (n=56, 11 scenes, median 3244 draws; 110 ms = 45.5 + 16.2 + 16) | last minute: none | settles 16.8 ms: title memory read 0.0, sync or present 11.2, lists in the air 3.4
+12-02 14:37:22 queue done
+12-02 14:41:18 wave 366 (stack3-diag-split): waiting for a quiet machine (build processes 0, load 2)
+12-02 14:41:33 wave 366 (stack3-diag-split) start: env: <none> | available 23 GB | rustc running: 0
+unit=victory-wave366 rc=0 active=active
+12-02 14:51:11 wave 366 (stack3-diag-split) end: 14:49:33 TIMEUP after 480 s | PROVAL (n=12 lines over 60 s): fps  8.00  frame  124.5 = prep  43.5 + GPU   51.2 + back  13.8 | rest  15.9 | draws  4005  dropped   85  making   0 | last 5 minutes, all    n= 57  fps  9.90  frame  101.5 = prep  47.3 + GPU   11.5 + back  15.7 | draws  3535  dropped  111  making   0 | 2060 VRAM MiB 4849-4953 | power 45 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-02 14:51:11 wave 366 (stack3-diag-split) 8 min: run 480 s, 88 lines, last at 475 s | last 5 min: 9.9 fps (n=56 102 ms = 47.5 + 11.7 + 16) | heavy: 9.5 fps (n=52, 10 scenes, median 3879 draws; 106 ms = 49.1 + 11.8 + 16) | last minute: 7.9 fps (n=11 126 ms = 43.3 + 51.6 + 14) | settles 10.2 ms: title memory read 0.0, sync or present 4.8, lists in the air 0.3
+12-02 14:51:11 queue done
+12-02 16:02:54 wave 370 (control-stack4): waiting for a quiet machine (build processes 2, load 2)
+12-02 16:04:57 wave 370 (control-stack4) start: env: <none> | available 22 GB | rustc running: 0
+unit=victory-wave370 rc=0 active=active
+12-02 16:07:36 wave 370 (control-stack4) end: ended by hand | PROVAL (): none |  | 2060 VRAM MiB 1672-1672 | power 8 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-02 16:07:36 wave 370 (control-stack4) 8 min: 
+12-02 16:07:37 wave 371 (steps-fast): waiting for a quiet machine (build processes 0, load 1)
+12-02 16:09:02 wave 370 (control-stack4): waiting for a quiet machine (build processes 0, load 2)
+12-02 16:09:17 wave 370 (control-stack4) start: env: <none> | available 24 GB | rustc running: 0
+unit=victory-wave370 rc=0 active=active
+12-02 16:09:24 wave 371 (steps-fast) start: env: VICTORY_STEPS_FAST=1 | available 24 GB | rustc running: 0
+unit=victory-wave371 rc=0 active=active
+12-02 16:19:07 wave 374 (control-stack4): waiting for a quiet machine (build processes 0, load 3)
+12-02 16:19:22 wave 374 (control-stack4) start: env: <none> | available 26 GB | rustc running: 0
+unit=victory-wave374 rc=0 active=active
+12-02 16:28:59 wave 374 (control-stack4) end: 16:27:22 TIMEUP after 480 s | PROVAL (n=13 lines over 66 s): fps  8.30  frame  119.9 = prep  37.9 + GPU   53.1 + back  14.7 | rest  14.2 | draws  3829  dropped  292  making   0 | last 5 minutes, all    n= 57  fps  9.50  frame  104.8 = prep  41.8 + GPU   17.2 + back  16.5 | draws  3657  dropped  130  making   0 | 2060 VRAM MiB 4922-5000 | power 46 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-02 16:28:59 wave 374 (control-stack4) 8 min: 
+12-02 16:28:59 wave 375 (steps-fast): waiting for a quiet machine (build processes 0, load 1)
+12-02 16:29:15 wave 375 (steps-fast) start: env: VICTORY_STEPS_FAST=1 | available 25 GB | rustc running: 0
+unit=victory-wave375 rc=0 active=active
+12-02 16:38:35 wave 375 (steps-fast) end: 16:36:58 HANG: no frame for 130 s (last 1642 draws/frame) | PROVAL (n=17 lines over 244 s): fps  9.80  frame  101.7 = prep  53.4 + GPU   12.6 + back  17.5 | rest  18.2 | draws  3573  dropped  140  making   0 | last 5 minutes, all    n= 50  fps 11.05  frame   90.7 = prep  47.5 + GPU    6.4 + back  15.8 | draws  2829  dropped  156  making   0 | 2060 VRAM MiB 4901-4941 | power 37 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-02 16:38:35 wave 375 (steps-fast) 8 min: run 480 s, 62 lines, last at 333 s | last 5 min: 10.9 fps (n=29 92 ms = 49.5 + 11.1 + 16) | heavy: 10.8 fps (n=34, 8 scenes, median 3012 draws; 93 ms = 52.5 + 9.8 + 17) | last minute: none | settles 12.6 ms: title memory read 0.0, sync or present 7.5, lists in the air 0.7
+12-02 16:38:35 wave 376 (dirty-scan): waiting for a quiet machine (build processes 0, load 0)
+12-02 16:38:51 wave 376 (dirty-scan) start: env: LD_PRELOAD=/home/reobscura/victory-build/wt-stack/crates/victory-gpu/native/dirty/libvictory_dirty.so VICTORY_DIRTY_SCAN=1 VICTORY_DIRTY_SHM=/dev/shm/victory-dirty-376 | available 25 GB | rustc running: 0
+unit=victory-wave376 rc=0 active=active
+12-02 16:48:28 wave 376 (dirty-scan) end: 16:46:51 TIMEUP after 480 s | PROVAL (n=40 lines over 403 s): fps  1.60  frame  629.6 = prep 605.6 + GPU    9.9 + back  60.8 | rest -46.7 | draws  3834  dropped  112  making   0 | last 5 minutes, all    n= 55  fps  1.60  frame  625.7 = prep 603.8 + GPU    8.0 + back  65.7 | draws  3454  dropped  143  making   0 | 2060 VRAM MiB 4135-4272 | power 30 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-02 16:48:29 wave 376 (dirty-scan) 8 min: run 480 s, 86 lines, last at 478 s | last 5 min: 1.6 fps (n=55 626 ms = 603.8 + 8.0 + 66) | heavy: 1.6 fps (n=52, 10 scenes, median 3623 draws; 626 ms = 603.7 + 9.3 + 62) | last minute: 1.6 fps (n=11 642 ms = 620.1 + 9.8 + 52) | settles 9.1 ms: title memory read 8.5, sync or present 0.0, lists in the air 0.0
+12-02 16:48:29 wave 377 (steps+dirty): waiting for a quiet machine (build processes 0, load 1)
+12-02 16:48:44 wave 377 (steps+dirty) start: env: LD_PRELOAD=/home/reobscura/victory-build/wt-stack/crates/victory-gpu/native/dirty/libvictory_dirty.so VICTORY_STEPS_FAST=1 VICTORY_DIRTY_SCAN=1 VICTORY_DIRTY_SHM=/dev/shm/victory-dirty-377 | available 25 GB | rustc running: 0
+unit=victory-wave377 rc=0 active=active
+12-02 17:58:19 wave 378 (control-texbag): waiting for a quiet machine (build processes 2, load 2)
+12-02 18:01:37 wave 378 (control-texbag) start: env: <none> | available 23 GB | rustc running: 0
+unit=victory-wave378 rc=0 active=active
+12-02 18:11:15 wave 378 (control-texbag) end: 18:09:37 TIMEUP after 480 s | PROVAL (n=17 lines over 91 s): fps  8.10  frame  122.9 = prep  40.3 + GPU   58.0 + back  13.1 | rest  11.5 | draws  3968  dropped  253  making   0 | last 5 minutes, all    n= 57  fps  9.60  frame  103.9 = prep  49.9 + GPU    9.8 + back  16.3 | draws  3530  dropped  145  making   0 | 2060 VRAM MiB 4822-4969 | power 47 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-02 18:11:16 wave 378 (control-texbag) 8 min: run 480 s, 89 lines, last at 477 s | last 5 min: 9.6 fps (n=56 104 ms = 49.8 + 10.0 + 16) | heavy: 9.1 fps (n=58, 11 scenes, median 3545 draws; 109 ms = 50.6 + 9.6 + 17) | last minute: 8.1 fps (n=11 124 ms = 38.8 + 60.4 + 12) | settles 12.2 ms: title memory read 0.0, sync or present 7.5, lists in the air 0.8
+12-02 18:11:16 wave 379 (texbag): waiting for a quiet machine (build processes 2, load 2)
+12-02 18:13:03 wave 379 (texbag) start: env: VICTORY_TEXBAG_OFF=1 | available 23 GB | rustc running: 0
+unit=victory-wave379 rc=0 active=active
+12-02 18:22:41 wave 379 (texbag) end: 18:21:04 TIMEUP after 481 s | PROVAL (n=13 lines over 65 s): fps  8.00  frame  124.4 = prep  41.8 + GPU   54.3 + back  14.1 | rest  14.2 | draws  4033  dropped  256  making   0 | last 5 minutes, all    n= 57  fps  9.80  frame  101.7 = prep  50.3 + GPU    8.2 + back  15.6 | draws  3367  dropped  170  making   0 | 2060 VRAM MiB 4773-4933 | power 46 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-02 18:22:41 wave 379 (texbag) 8 min: run 480 s, 89 lines, last at 479 s | last 5 min: 9.8 fps (n=57 102 ms = 50.3 + 8.2 + 16) | heavy: 9.6 fps (n=57, 8 scenes, median 3378 draws; 105 ms = 56.7 + 7.0 + 17) | last minute: 7.9 fps (n=12 126 ms = 40.6 + 55.5 + 13) | settles 10.9 ms: title memory read 0.0, sync or present 6.2, lists in the air 0.6
+12-02 18:22:41 queue done
+12-02 22:08:30 wave 380 (control-meshbatch): waiting for a quiet machine (build processes 0, load 1)
+12-02 22:08:45 wave 380 (control-meshbatch) start: env: <none> | available 25 GB | rustc running: 0
+unit=victory-wave380 rc=0 active=active
+12-02 22:18:24 wave 380 (control-meshbatch) end: 22:16:46 TIMEUP after 481 s | PROVAL (n=31 lines over 266 s): fps  8.70  frame  115.3 = prep  46.7 + GPU   20.7 + back  19.4 | rest  28.5 | draws  3819  dropped  128  making   0 | last 5 minutes, all    n= 55  fps  9.90  frame  100.7 = prep  50.8 + GPU    9.6 + back  18.2 | draws  3251  dropped  128  making   3 | 2060 VRAM MiB 4360-4635 | power 47 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-02 22:18:24 wave 380 (control-meshbatch) 8 min: run 480 s, 82 lines, last at 477 s | last 5 min: 9.9 fps (n=56 100 ms = 50.6 + 9.3 + 18) | heavy: 9.9 fps (n=46, 10 scenes, median 3724 draws; 101 ms = 50.6 + 13.1 + 19) | last minute: 8.0 fps (n=11 126 ms = 45.8 + 49.2 + 19) | settles 12.5 ms: title memory read 0.0, sync or present 7.6, lists in the air 0.3
+12-02 22:18:24 wave 381 (mesh-batch): waiting for a quiet machine (build processes 0, load 1)
+12-02 22:18:40 wave 381 (mesh-batch) start: env: VICTORY_MESH_BATCH=1 | available 25 GB | rustc running: 0
+unit=victory-wave381 rc=0 active=active
+12-02 22:22:23 wave 381 (mesh-batch) end: ended by hand | PROVAL (): none |  | 2060 VRAM MiB 3393-3393 | power 34 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-02 22:22:23 wave 381 (mesh-batch) 8 min: run 480 s, 13 lines, last at 75 s | last 5 min: none | heavy: none | last minute: none | settles - ms: title memory read -, sync or present -, lists in the air -
+12-02 22:22:23 queue done
+12-02 22:22:25 wave 382 (mesh-batch-retry): waiting for a quiet machine (build processes 0, load 1)
+12-02 22:22:40 wave 382 (mesh-batch-retry) start: env: VICTORY_MESH_BATCH=1 | available 25 GB | rustc running: 0
+unit=victory-wave382 rc=0 active=active
+12-02 22:26:14 wave 382 (mesh-batch-retry) end: ended by hand | PROVAL (): none |  | 2060 VRAM MiB 3412-3412 | power 33 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-02 22:26:14 wave 382 (mesh-batch-retry) 8 min: run 480 s, 10 lines, last at 57 s | last 5 min: none | heavy: none | last minute: none | settles - ms: title memory read -, sync or present -, lists in the air -
+12-02 22:26:14 queue done
+12-02 22:56:59 wave 383 (mesh-batch-fix): waiting for a quiet machine (build processes 0, load 4)
+12-02 22:57:14 wave 383 (mesh-batch-fix) start: env: VICTORY_MESH_BATCH=1 | available 22 GB | rustc running: 0
+unit=victory-wave383 rc=0 active=active
+12-02 23:01:12 wave 383 (mesh-batch-fix) end: ended by hand | PROVAL (n=3 lines over 17 s): fps  4.30  frame  233.2 = prep 184.9 + GPU    0.0 + back  19.4 | rest  28.9 | draws  3165  dropped  100  making  63 | last 5 minutes, all    n= 10  fps  7.30  frame  136.7 = prep 111.2 + GPU    0.0 + back  17.1 | draws  1732  dropped  117  making  40 | 2060 VRAM MiB 4219-4219 | power 28 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-02 23:01:12 wave 383 (mesh-batch-fix) 8 min: run 480 s, 24 lines, last at 140 s | last 5 min: none | heavy: 4.5 fps (n=4, 1 scenes, median 3090 draws; 222 ms = 155.3 + 0.0 + 28) | last minute: none | settles - ms: title memory read -, sync or present -, lists in the air -
+12-02 23:01:12 queue done
+12-02 23:22:55 wave 384 (control-prep): waiting for a quiet machine (build processes 0, load 10)
+12-02 23:28:01 wave 384 (control-prep): waiting for a quiet machine (build processes 4, load 4)
+12-02 23:29:02 wave 384 (control-prep) start: env: <none> | available 17 GB | rustc running: 0
+unit=victory-wave384 rc=0 active=active
+12-02 23:33:00 wave 386 (control-prep): waiting for a quiet machine (build processes 0, load 2)
+12-02 23:33:15 wave 386 (control-prep) start: env: <none> | available 24 GB | rustc running: 0
+unit=victory-wave386 rc=0 active=active
+12-02 23:37:03 wave 388 (control-prep): waiting for a quiet machine (build processes 0, load 2)
+12-02 23:37:18 wave 388 (control-prep) start: env: <none> | available 24 GB | rustc running: 0
+unit=victory-wave388 rc=0 active=active
+12-02 23:41:06 wave 390 (control-prep): waiting for a quiet machine (build processes 0, load 2)
+12-02 23:41:21 wave 390 (control-prep) start: env: <none> | available 24 GB | rustc running: 0
+unit=victory-wave390 rc=0 active=active
+12-03 00:01:59 wave 392 (control-prep): waiting for a quiet machine (build processes 2, load 11)
+12-03 00:03:16 wave 392 (control-prep) start: env: <none> | available 23 GB | rustc running: 0
+unit=victory-wave392 rc=0 active=active
+12-03 00:12:54 wave 392 (control-prep) end: 00:11:16 TIMEUP after 480 s | PROVAL (n=14 lines over 81 s): fps  7.95  frame  125.2 = prep  40.3 + GPU   61.7 + back  17.9 | rest   5.2 | draws  3911  dropped   94  making   0 | last 5 minutes, all    n= 56  fps  9.55  frame  104.5 = prep  54.8 + GPU    9.6 + back  17.0 | draws  3170  dropped  110  making  52 | 2060 VRAM MiB 4406-4658 | power 45 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-03 00:12:54 wave 392 (control-prep) 8 min: run 480 s, 86 lines, last at 475 s | last 5 min: 9.6 fps (n=55 104 ms = 54.6 + 9.6 + 17) | heavy: 9.2 fps (n=52, 10 scenes, median 3342 draws; 108 ms = 56.5 + 9.8 + 18) | last minute: 7.9 fps (n=11 126 ms = 39.0 + 62.8 + 18) | settles 10.2 ms: title memory read 0.0, sync or present 5.2, lists in the air 0.1
+12-03 00:12:54 wave 393 (prep-4): waiting for a quiet machine (build processes 0, load 2)
+12-03 00:13:10 wave 393 (prep-4) start: env: VICTORY_PREP_THREADS=4 | available 24 GB | rustc running: 0
+unit=victory-wave393 rc=0 active=active
+12-03 00:22:48 wave 393 (prep-4) end: 00:21:11 TIMEUP after 481 s | PROVAL (n=18 lines over 96 s): fps  8.20  frame  121.9 = prep  42.7 + GPU   57.4 + back  14.6 | rest   7.3 | draws  3910  dropped  174  making   0 | last 5 minutes, all    n= 57  fps 10.20  frame   97.7 = prep  46.8 + GPU   13.9 + back  15.5 | draws  3495  dropped  131  making   0 | 2060 VRAM MiB 4915-5047 | power 46 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-03 00:22:48 wave 393 (prep-4) 8 min: run 480 s, 88 lines, last at 475 s | last 5 min: 10.3 fps (n=56 96 ms = 46.6 + 14.4 + 16) | heavy: 9.8 fps (n=56, 10 scenes, median 3508 draws; 102 ms = 47.5 + 13.2 + 16) | last minute: 8.0 fps (n=11 126 ms = 40.9 + 59.4 + 16) | settles 15.3 ms: title memory read 0.0, sync or present 10.9, lists in the air 1.7
+12-03 00:22:49 queue done
+12-03 00:47:53 wave 394 (fg-igpu): waiting for a quiet machine (build processes 0, load 1)
+12-03 00:48:09 wave 394 (fg-igpu) start: env: VICTORY_FFX_FRAMEGEN=1 VICTORY_FIDELITYFX_DIR=Z:/tmp/opencode/ffx-sdk/Kits/FidelityFX/signedbin VICTORY_FG_MULT=2 | available 24 GB | rustc running: 0
+unit=victory-wave394 rc=0 active=active
+12-03 00:57:48 wave 394 (fg-igpu) end: 00:56:10 TIMEUP after 481 s | PROVAL (n=11 lines over 53 s): fps  8.00  frame  124.6 = prep  39.8 + GPU   62.0 + back  13.3 | rest   9.5 | draws  3904  dropped   90  making   0 | last 5 minutes, all    n= 57  fps  9.90  frame  101.3 = prep  46.8 + GPU   10.4 + back  17.0 | draws  3284  dropped  112  making   0 | 2060 VRAM MiB 4566-4750 | power 47 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-03 00:57:48 wave 394 (fg-igpu) 8 min: run 480 s, 88 lines, last at 478 s | last 5 min: 9.9 fps (n=56 101 ms = 46.8 + 10.5 + 17) | heavy: 9.6 fps (n=48, 12 scenes, median 3568 draws; 103 ms = 47.2 + 12.1 + 18) | last minute: 8.0 fps (n=11 125 ms = 39.8 + 62.0 + 13) | settles 12.3 ms: title memory read 0.0, sync or present 7.8, lists in the air 0.6
+12-03 00:57:48 queue done
+12-03 01:13:35 wave 395 (fg-igpu-2): waiting for a quiet machine (build processes 0, load 1)
+12-03 01:13:50 wave 395 (fg-igpu-2) start: env: VICTORY_FFX_FRAMEGEN=1 VICTORY_FIDELITYFX_DIR=Z:/tmp/opencode/ffx-sdk/Kits/FidelityFX/signedbin VICTORY_FG_MULT=2 | available 23 GB | rustc running: 0
+unit=victory-wave395 rc=0 active=active
+12-03 01:27:23 wave 395 (fg-igpu-2) end: ended by hand | PROVAL (): none |  | 2060 VRAM MiB  | power  W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-03 01:27:23 wave 395 (fg-igpu-2) 8 min: no frame-stat lines
+12-03 01:27:23 queue done
+12-03 01:42:28 wave 396 (fg-igpu-3): waiting for a quiet machine (build processes 0, load 2)
+12-03 01:42:43 wave 396 (fg-igpu-3) start: env: VICTORY_FFX_FRAMEGEN=1 VICTORY_FIDELITYFX_DIR=Z:/tmp/opencode/ffx-sdk/Kits/FidelityFX/signedbin VICTORY_FG_MULT=2 | available 24 GB | rustc running: 0
+unit=victory-wave396 rc=0 active=active
+12-03 01:51:53 wave 396 (fg-igpu-3) end: 01:50:16 HANG: no frame for 121 s (last 1684 draws/frame) | PROVAL (n=19 lines over 226 s): fps  9.80  frame  102.5 = prep  48.1 + GPU   14.5 + back  17.2 | rest  22.7 | draws  3492  dropped  122  making   0 | last 5 minutes, all    n= 49  fps 10.50  frame   94.9 = prep  46.6 + GPU    7.0 + back  15.1 | draws  2745  dropped  138  making   0 | 2060 VRAM MiB 4849-4884 | power 43 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-03 01:51:53 wave 396 (fg-igpu-3) 8 min: run 480 s, 61 lines, last at 332 s | last 5 min: 10.1 fps (n=29 99 ms = 47.2 + 12.5 + 16) | heavy: 9.9 fps (n=35, 12 scenes, median 3081 draws; 101 ms = 48.9 + 10.1 + 16) | last minute: none | settles 13.9 ms: title memory read 0.0, sync or present 10.0, lists in the air 1.2
+12-03 01:51:53 queue done
+12-03 02:03:49 wave 397 (fg-igpu-4): waiting for a quiet machine (build processes 0, load 1)
+12-03 02:04:04 wave 397 (fg-igpu-4) start: env: VICTORY_FFX_FRAMEGEN=1 VICTORY_FIDELITYFX_DIR=Z:/tmp/opencode/ffx-sdk/Kits/FidelityFX/signedbin VICTORY_FG_MULT=2 | available 24 GB | rustc running: 0
+unit=victory-wave397 rc=0 active=active
+12-03 02:13:42 wave 397 (fg-igpu-4) end: 02:12:04 TIMEUP after 480 s | PROVAL (n=39 lines over 387 s): fps  9.10  frame  110.5 = prep  41.5 + GPU   25.3 + back  14.7 | rest  29.0 | draws  3848  dropped  109  making   0 | last 5 minutes, all    n= 57  fps  9.90  frame  100.9 = prep  41.7 + GPU   16.9 + back  13.8 | draws  3407  dropped  112  making   0 | 2060 VRAM MiB 4921-5035 | power 46 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-03 02:13:42 wave 397 (fg-igpu-4) 8 min: run 480 s, 88 lines, last at 476 s | last 5 min: 9.9 fps (n=56 102 ms = 41.7 + 17.8 + 14) | heavy: 9.7 fps (n=57, 13 scenes, median 3450 draws; 103 ms = 42.9 + 16.9 + 14) | last minute: 8.0 fps (n=11 125 ms = 34.8 + 67.2 + 16) | settles 20.2 ms: title memory read 0.0, sync or present 12.9, lists in the air 4.5
+12-03 02:13:42 queue done
+12-03 02:20:53 wave 398 (fg-igpu-5): waiting for a quiet machine (build processes 0, load 1)
+12-03 02:21:08 wave 398 (fg-igpu-5) start: env: VICTORY_FFX_FRAMEGEN=1 VICTORY_FIDELITYFX_DIR=Z:/tmp/opencode/ffx-sdk/Kits/FidelityFX/signedbin VICTORY_FG_MULT=2 | available 24 GB | rustc running: 0
+unit=victory-wave398 rc=0 active=active
+12-03 02:30:46 wave 398 (fg-igpu-5) end: 02:29:08 TIMEUP after 480 s | PROVAL (n=14 lines over 70 s): fps  8.10  frame  123.5 = prep  40.9 + GPU   60.9 + back  17.1 | rest   4.7 | draws  3865  dropped  259  making   0 | last 5 minutes, all    n= 57  fps  9.90  frame  101.1 = prep  43.5 + GPU   16.9 + back  16.1 | draws  3432  dropped  151  making   0 | 2060 VRAM MiB 4863-4959 | power 47 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-03 02:30:46 wave 398 (fg-igpu-5) 8 min: run 480 s, 88 lines, last at 479 s | last 5 min: 9.9 fps (n=56 101 ms = 43.5 + 17.0 + 16) | heavy: 9.4 fps (n=54, 12 scenes, median 3539 draws; 106 ms = 44.9 + 16.7 + 18) | last minute: 8.0 fps (n=11 125 ms = 40.5 + 61.9 + 18) | settles 17.8 ms: title memory read 0.0, sync or present 11.1, lists in the air 2.5
+12-03 02:30:46 queue done
+12-03 02:54:25 wave 399 (fg-igpu-6): waiting for a quiet machine (build processes 0, load 1)
+12-03 02:54:40 wave 399 (fg-igpu-6) start: env: VICTORY_FFX_FRAMEGEN=1 VICTORY_FIDELITYFX_DIR=Z:/tmp/opencode/ffx-sdk/Kits/FidelityFX/signedbin VICTORY_FG_MULT=2 | available 23 GB | rustc running: 0
+unit=victory-wave399 rc=0 active=active
+12-03 03:03:50 wave 399 (fg-igpu-6) end: 03:02:13 HANG: no frame for 128 s (last 1629 draws/frame) | PROVAL (n=15 lines over 121 s): fps  9.90  frame  100.8 = prep  47.0 + GPU   17.0 + back  17.3 | rest  19.5 | draws  3667  dropped  142  making   0 | last 5 minutes, all    n= 45  fps 10.90  frame   91.4 = prep  48.1 + GPU    3.7 + back  14.9 | draws  2647  dropped  151  making   0 | 2060 VRAM MiB 4850-4867 | power 43 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-03 03:03:51 wave 399 (fg-igpu-6) 8 min: run 480 s, 59 lines, last at 325 s | last 5 min: 10.6 fps (n=28 95 ms = 48.7 + 12.0 + 16) | heavy: 10.3 fps (n=30, 7 scenes, median 2979 draws; 97 ms = 49.5 + 11.8 + 17) | last minute: none | settles 11.9 ms: title memory read 0.0, sync or present 7.8, lists in the air 0.5
+12-03 03:03:51 queue done
+12-03 03:53:12 wave 400 (fg-igpu-7): waiting for a quiet machine (build processes 0, load 0)
+12-03 03:53:28 wave 400 (fg-igpu-7) start: env: VICTORY_FFX_FRAMEGEN=1 VICTORY_FIDELITYFX_DIR=Z:/tmp/opencode/ffx-sdk/Kits/FidelityFX/signedbin VICTORY_FG_MULT=2 | available 24 GB | rustc running: 0
+unit=victory-wave400 rc=0 active=active
+12-03 04:03:06 wave 400 (fg-igpu-7) end: 04:01:28 TIMEUP after 480 s | PROVAL (n=14 lines over 70 s): fps  8.10  frame  123.4 = prep  39.2 + GPU   58.5 + back  14.7 | rest  11.1 | draws  3838  dropped   90  making   0 | last 5 minutes, all    n= 57  fps 10.30  frame   97.1 = prep  42.5 + GPU   16.1 + back  15.8 | draws  3424  dropped  109  making   0 | 2060 VRAM MiB 4889-5013 | power 45 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-03 04:03:07 wave 400 (fg-igpu-7) 8 min: run 480 s, 88 lines, last at 477 s | last 5 min: 10.3 fps (n=57 97 ms = 42.5 + 16.1 + 16) | heavy: 10.1 fps (n=56, 7 scenes, median 3558 draws; 99 ms = 43.2 + 15.8 + 16) | last minute: 8.0 fps (n=11 125 ms = 38.9 + 60.5 + 16) | settles 16.1 ms: title memory read 0.0, sync or present 10.9, lists in the air 1.8
+12-03 04:03:07 queue done
+12-03 04:22:36 wave 401 (fg-igpu-8): waiting for a quiet machine (build processes 0, load 1)
+12-03 04:22:51 wave 401 (fg-igpu-8) start: env: VICTORY_FFX_FRAMEGEN=1 VICTORY_FIDELITYFX_DIR=Z:/tmp/opencode/ffx-sdk/Kits/FidelityFX/signedbin VICTORY_FG_MULT=2 | available 24 GB | rustc running: 0
+unit=victory-wave401 rc=0 active=active
+12-03 04:32:29 wave 401 (fg-igpu-8) end: 04:30:51 TIMEUP after 480 s | PROVAL (n=14 lines over 70 s): fps  8.25  frame  120.9 = prep  36.9 + GPU   61.5 + back  10.3 | rest  12.2 | draws  3810  dropped  126  making   0 | last 5 minutes, all    n= 56  fps  9.65  frame  104.0 = prep  42.5 + GPU   15.4 + back  14.8 | draws  3485  dropped  126  making   0 | 2060 VRAM MiB 4839-4981 | power 46 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-03 04:32:29 wave 401 (fg-igpu-8) 8 min: run 480 s, 56 lines, last at 479 s | last 5 min: 9.7 fps (n=56 104 ms = 42.5 + 15.4 + 15) | heavy: 9.4 fps (n=51, 13 scenes, median 3599 draws; 106 ms = 42.7 + 22.1 + 15) | last minute: 8.0 fps (n=11 125 ms = 36.8 + 63.1 + 15) | settles 15.8 ms: title memory read 0.0, sync or present 10.2, lists in the air 2.0
+12-03 04:32:29 queue done
+12-03 10:17:21 wave 410 (up-warm): waiting for a quiet machine (build processes 2, load 1)
+12-03 10:20:39 wave 410 (up-warm) start: env: <none> | available 21 GB | rustc running: 0
+unit=victory-wave410 rc=0 active=active
+12-03 10:25:15 wave 410 (up-warm) end: 10:23:37 HANG: no frame for 126 s (last 9 draws/frame) | PROVAL (): none |  | 2060 VRAM MiB 3392-3392 | power 9 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-03 10:25:15 wave 410 (up-warm) 8 min: run 480 s, 9 lines, last at 52 s | last 5 min: none | heavy: none | last minute: none | settles - ms: title memory read -, sync or present -, lists in the air -
+12-03 10:25:15 wave 411 (up-ctl): waiting for a quiet machine (build processes 0, load 2)
+12-03 10:28:19 wave 411 (up-ctl) start: env: <none> | available 23 GB | rustc running: 0
+unit=victory-wave411 rc=0 active=active
+12-03 10:33:03 wave 411 (up-ctl) end: 10:31:26 HANG: no frame for 120 s (last 10 draws/frame) | PROVAL (): none |  | 2060 VRAM MiB 3446-3514 | power 9 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-03 10:33:03 wave 411 (up-ctl) 8 min: run 480 s, 12 lines, last at 67 s | last 5 min: none | heavy: none | last minute: none | settles - ms: title memory read -, sync or present -, lists in the air -
+12-03 10:33:03 two bad waves in a row: the queue stops
+12-03 10:33:03 queue done
+12-03 11:14:51 wave 415 (up-warm2): waiting for a quiet machine (build processes 0, load 0)
+12-03 11:15:06 wave 415 (up-warm2) start: env: <none> | available 22 GB | rustc running: 0
+unit=victory-wave415 rc=0 active=active
+12-03 11:36:45 wave 415 (up-warm2) end: 11:35:07 TIMEUP after 1201 s | PROVAL (n=88 lines over 686 s): fps  4.40  frame  226.6 = prep  43.2 + GPU  168.7 + back  16.8 | rest  -2.1 | draws  3718  dropped  114  making   0 | last 5 minutes, all    n= 51  fps  4.50  frame  224.1 = prep  43.0 + GPU  165.0 + back  15.8 | draws  3567  dropped  109  making   0 | 2060 VRAM MiB 5521-5654 | power 39 W | crash lines 0 | Xid(45 min) 0 | rustc seen: 0
+12-03 11:36:45 wave 415 (up-warm2) 8 min: run 1200 s, 200 lines, last at 1198 s | last 5 min: 4.5 fps (n=51 224 ms = 43.0 + 165.0 + 16) | heavy: 4.5 fps (n=157, 43 scenes, median 3574 draws; 224 ms = 43.6 + 161.3 + 16) | last minute: 4.5 fps (n=9 224 ms = 43.2 + 165.7 + 18) | settles 165.1 ms: title memory read 47.0, sync or present 87.2, lists in the air 42.1
+12-03 11:36:45 queue done
+12-03 11:38:04 wave 402 (stack-warm): waiting for a quiet machine (build processes 0, load 2)
+12-03 11:38:20 wave 402 (stack-warm) start: env: <none> | available 24 GB | rustc running: 0
+unit=victory-wave402 rc=0 active=active

@@ -35,6 +35,11 @@ seen on the screen first and confirmed in the log or the code afterwards.
 - **A cold start is not a measurement.** 472c held 480 s without a hang, but its 8.95 / 112 are
   invalid (`making 232`); 473/473b were cold (2,626 translations, `making 458`) and stopped at
   263 s at 10 W. Read the last-five-minute line only after `making` is zero.
+- **The 300-second wall at 1080/720.** A 480 s run of the base tree stops presenting: no frame for
+  123 s after 340 s at 2,077 draws, and another at 5,443 draws after 316 s. There is no crash line
+  and no new Xid, and it happens with every CPU offloading switch off and with the 8 GiB rescue
+  build. The 300 s runs are stable; the hang class is still open. Until it is found, measure at
+  300 s and read the heavy median, as in [lab/cpu-2026-12-05.md](lab/cpu-2026-12-05.md).
 - **The GPU is "busy" while doing little.** 999 ms of every second, at `utilization.gpu` 97 %,
   `utilization.memory` 6 % and 47 W of 160. The time is latency inside passes, not throughput. Where
   it goes is in [performance.md](performance.md).

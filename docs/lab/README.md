@@ -36,6 +36,7 @@ for publication. The numbers are unchanged.
 | `why-wine-city.md` | why this tree exists and not one of the existing forks |
 | `levers.md` | **the register:** what was tried, rejected, partial, or is still open — read before proposing a lever |
 | `runs-2026-12-03.md` | the latest runs: prep threads, mesh, iGPU frame generation, upstream |
+| `cpu-2026-12-05.md` | the CPU offloading round: send thread, flush beside, result ring, copy locks; the env-lookup regression; the two experiments that stalled |
 | `wave-table.csv` | every wave's fps, frame split, draws, VRAM, power, crash/Xid |
 | `wave-table.md` | the same table with the top/bottom and the caveats |
 | `wave-results-2026-11-30_2026-12-03.txt` | the driver's raw results for all waves |

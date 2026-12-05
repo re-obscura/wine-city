@@ -79,6 +79,24 @@ census of 4 December found 24 with no reader in this tree (see `known-issues.md`
 | `VICTORY_RAW_KEYS` | `1` | Raw keyboard input instead of 240 `GetAsyncKeyState` calls every 8 ms; `0` restores |
 | `VICTORY_GUARD_LATER` | off | Written blocks are made read-only by a thread beside the askings (port `port-guard`) |
 
+### ◆ CPU offloading (off by default)
+
+These move work off the submitting thread. They are documented in
+`docs/lab/cpu-2026-12-05.md`; the three below are the stable set.
+
+| Flag | Default | What it does |
+|:--|:--|:--|
+| `VICTORY_SEND_THREAD` | unset | A submission sent ahead ends its lists and signal on `victory-send` |
+| `VICTORY_FLUSH_BESIDE` | unset | The last host-copy refreshes run beside the lists' preludes |
+| `VICTORY_RESULT_RING` | unset | The compare result area is a ring, slices given back as plans land |
+| `VICTORY_COPIED_SHARED` | unset | Clean checks take a host copy's page-stamp lock shared |
+| `VICTORY_CLEAN_LOCKFREE` | unset | Clean checks read the page-stamp atomic mirror with no lock (with `COPIED_SHARED`) |
+| `VICTORY_PENDING_SHARED` | unset | Read-only looks at a copy's pending ranges take its lock shared |
+
+The three copy-lock switches are in this tree but measured neutral-to-worse on
+the 5700G; the reference machine measured them slightly positive. They are off
+in the profile and should be tried one at a time.
+
 ### ◆ Other environment
 
 Other environment: `WINE_CITY_GAME_DIR`, `WINE_CITY_PREFIX`, `WINE_CITY_PROTON`, `WINE_CITY_EXE`,
